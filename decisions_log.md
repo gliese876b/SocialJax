@@ -514,3 +514,18 @@ set on seeds 42-82 after seeing results -> reported numbers must come from fresh
 - Thresholds renamed tau_c / tau_d -> phi_c / phi_d (user: tau denotes a trajectory in the paper): options --phi-c / --phi-d,
   metric.json keys phi_c / phi_d. Values unchanged (-0.05 / 0.05); rerun on both roots, CSVs byte-identical. Older entries in
   this log keep the old names.
+
+## 2026-12-04 — Harvest env fixes and 10-seed rerun (branch env-harvest-fixes, commit bd7e56b)
+- Env fixes in harvest_timeout.py found in a code review (not after looking at results):
+  (1) respawn could put two agents on one cell (occupied spawns were clipped to the last spawn instead of being sorted
+  behind the free ones); random-action check, 4 x 999 steps: 111 shared-cell cases in 671 respawns before, 0 in 669 after.
+  (2) apple regrowth reused the PRNG key of the respawn directions; now a fresh key.
+  (3) endangered_opportunities now uses the start-of-step unfrozen mask (same as zap_opportunities and the conditional
+  counters; user choice "same mask"); it now equals endangered_ahead. The final φ inputs are unchanged.
+  Not changed (user): FREEZE_DURATION stays hardcoded at 25; beam side lanes not wall-checked (no inner walls in the maps).
+- Consequence: all harvest__beamfix / harvest__beamfix_final training runs used the buggy respawn and are superseded.
+  Same seeds give different trajectories than before (changed PRNG stream).
+- Rerun: IPPO, IA, SVO x 10 seeds (42, 52, ..., 132; user: no fresh seeds needed), hyperparameters as the beamfix runs,
+  except EVAL_INTERVAL = 5 instead of 2 (user, to save time; training-time evals only feed learning curves, φ comes
+  from re-evaluating the final params). Launcher: run_harvest_fixes.sh, logs logs/<algo>_fixes_seed_<s>.log.
+- Smoke test (not a result): wandb/offline-run-20261204_162601-uh9j595y, 50 updates in 587 s -> ~4 h per full run.
