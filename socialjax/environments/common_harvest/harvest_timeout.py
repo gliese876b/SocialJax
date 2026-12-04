@@ -1,5 +1,4 @@
 from enum import IntEnum
-from logging import info
 import math
 from typing import Any, Optional, Tuple, Union, Dict
 from functools import partial
@@ -1711,7 +1710,9 @@ class Harvest_timeout(MultiAgentEnv):
             ahead = state.agent_locs[:, :2] + STEP[state.agent_locs[:, 2], :2]
             in_grid = (ahead[:, 0] >= 0) & (ahead[:, 0] < self.GRID_SIZE_ROW) & (ahead[:, 1] >= 0) & (ahead[:, 1] < self.GRID_SIZE_COL)
             ar, ac = jnp.clip(ahead[:, 0], 0, self.GRID_SIZE_ROW - 1), jnp.clip(ahead[:, 1], 0, self.GRID_SIZE_COL - 1)
-            endangered_opp = (in_grid & ~is_frozen_now & (state.grid[ar, ac] == Items.apple)
+            # Same mask as zap_opportunities and the conditional counters: unfrozen at the START of the step
+            # (an agent zapped this step still counts as having had the opportunity).
+            endangered_opp = (in_grid & acting & (state.grid[ar, ac] == Items.apple)
                   & (nb_counts[ar, ac] < ENDANGERED_NEIGHBOR_THRESHOLD)).astype(jnp.int32)         
 
             new_invs = state.agent_invs + apple_matches
@@ -1750,15 +1751,12 @@ class Harvest_timeout(MultiAgentEnv):
 
             shuffled_available_mask = jax.vmap(is_available)(shuffled_all)
 
-            # Push unavailable spawns to end using large dummy value
-            dummy_val = num_spawns + 100
-            shuffled_with_priority = jnp.where(
-                shuffled_available_mask,
-                shuffled_all,
-                dummy_val
-            )
-
-            valid_shuffled = jnp.clip(shuffled_with_priority, 0, num_spawns - 1)
+            # Move unavailable spawns behind all available ones, keeping the shuffled order within each part.
+            # Sort key is unique (availability * num_spawns + position), so the result needs no stable sort.
+            # Respawning agents (at most num_agents) then take the first entries, which are distinct free spawns
+            # as long as #free spawns >= #agents respawning this step.
+            priority = (~shuffled_available_mask).astype(jnp.int32) * num_spawns + jnp.arange(num_spawns)
+            valid_shuffled = shuffled_all[jnp.argsort(priority)]
 
             # Assign to unfrozen agents
             unfrozen_indices = jnp.where(
@@ -1884,9 +1882,9 @@ class Harvest_timeout(MultiAgentEnv):
 
                 return new_apple
 
+            key, subkey = jax.random.split(key)   # fresh key: subkey was already used for the respawn directions
             prob = jax.random.uniform(subkey, shape=(len(self.SPAWNS_APPLE),))
             new_apple = jax.vmap(regrow_apple)(self.SPAWNS_APPLE, near_apple_nums, prob)
-            key, subkey = jax.random.split(key)
 
             # Check what's currently at each spawn
             current_at_spawn = grid_apple[self.SPAWNS_APPLE[:, 0], self.SPAWNS_APPLE[:, 1]]
