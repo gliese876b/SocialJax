@@ -1,0 +1,20 @@
+branch env-beam-fix, HEAD 96bcd3f + uncommitted (env beam fix)
+cmd: python -u fixed_policy/harvest_timeout_reference.py --out wandb/harvest__beamfix/reference --policies cooperative greedy_nozap greedy_skip_end --seeds 42 52 62 72 82 --checkpoints 10 --episodes 5
+Pre-rendering tiles...
+Pre-rendered 178 tiles
+cooperative  seed 42: phi_end 0.000  phi_zap 0.000  return/agent/ep 179.8  (15s)
+cooperative  seed 52: phi_end 0.000  phi_zap 0.000  return/agent/ep 178.9  (5s)
+cooperative  seed 62: phi_end 0.000  phi_zap 0.000  return/agent/ep 179.8  (5s)
+cooperative  seed 72: phi_end 0.000  phi_zap 0.000  return/agent/ep 179.3  (5s)
+cooperative  seed 82: phi_end 0.000  phi_zap 0.000  return/agent/ep 180.4  (5s)
+greedy_nozap seed 42: phi_end 0.908  phi_zap 0.000  return/agent/ep 13.8  (14s)
+greedy_nozap seed 52: phi_end 0.909  phi_zap 0.000  return/agent/ep 13.5  (5s)
+greedy_nozap seed 62: phi_end 0.916  phi_zap 0.000  return/agent/ep 13.6  (5s)
+greedy_nozap seed 72: phi_end 0.902  phi_zap 0.000  return/agent/ep 13.6  (5s)
+greedy_nozap seed 82: phi_end 0.916  phi_zap 0.000  return/agent/ep 13.6  (5s)
+greedy_skip_end seed 42: phi_end 0.000  phi_zap 0.000  return/agent/ep 91.0  (14s)
+greedy_skip_end seed 52: phi_end 0.000  phi_zap 0.000  return/agent/ep 87.5  (5s)
+greedy_skip_end seed 62: phi_end 0.000  phi_zap 0.000  return/agent/ep 87.5  (5s)
+greedy_skip_end seed 72: phi_end 0.000  phi_zap 0.000  return/agent/ep 90.0  (5s)
+greedy_skip_end seed 82: phi_end 0.000  phi_zap 0.000  return/agent/ep 85.0  (5s)
+exit 0

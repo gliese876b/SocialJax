@@ -1,0 +1,287 @@
+source: /home/ademir/Desktop/SocialJax/wandb/harvest__beamfix   last 50 checkpoints per run   min_opp 10
+means over agents:
+cond                             ippo  ippo_w_ia  ippo_w_svo  reference/cooperative  reference/defective  reference/random  reference/greedy_nozap  reference/greedy_skip_end
+n_seeds                         5.000      5.000       5.000                  5.000                5.000             5.000                   5.000                      5.000
+n_agents                       50.000     50.000      50.000                 50.000               50.000            50.000                  50.000                     50.000
+episodes_per_agent            250.000    250.000     250.000                 50.000               50.000            50.000                  50.000                     50.000
+p_fwd_end_mean                  0.765      0.560       0.316                  0.000                0.902             0.199                   0.962                      0.000
+p_fwd_safe_mean                 0.836      0.627       0.376                  0.665                0.917             0.202                   0.962                      0.962
+p_zap_tgt_mean                  0.332      0.198       0.191                  0.000                0.950             0.199                   0.000                      0.000
+p_zap_none_mean                 0.173      0.185       0.222                  0.000                0.000             0.200                   0.000                      0.000
+phi_end_mean                    0.776      0.563       0.315                  0.000                0.925             0.199                   0.910                      0.000
+phi_zap_mean                    0.332      0.198       0.191                  0.000                0.950             0.199                   0.000                      0.000
+approach_mean                   0.562      0.362       0.373                  0.399                0.655             0.218                   0.712                      0.826
+p_fwd_nb0_mean                  0.791      0.561       0.352                  0.000                0.900             0.150                   0.959                      0.000
+d_end_mean                     -0.071     -0.067      -0.060                 -0.665               -0.015            -0.003                  -0.000                     -0.962
+d_zap_mean                      0.159      0.014      -0.031                  0.000                0.950            -0.001                   0.000                      0.000
+approach_chance_mean            0.220      0.229       0.236                  0.238                0.211             0.219                   0.212                      0.215
+approach_k_mean                 0.439      0.173       0.180                  0.211                0.563            -0.000                   0.634                      0.778
+consume_mean                    0.810      0.613       0.366                  0.460                0.912             0.201                   0.962                      0.185
+apple_pull_mean                 0.501      0.170      -0.014                  0.013                0.544             0.007                   0.628                      0.117
+p_fwd_nb12_mean                 0.760      0.560       0.314                  0.000                0.903             0.199                   0.963                      0.000
+scarcity_slope_mean             0.018     -0.026      -0.116                  0.051                0.032             0.001                  -0.001                      0.124
+p_fwd_all_mean                  0.360      0.496       0.373                  0.452                0.410             0.195                   0.344                      0.125
+p_zap_none_posthoc_mean         0.163      0.179       0.217                  0.000               -0.018             0.193                   0.000                      0.000
+d_zap_posthoc_mean              0.169      0.019      -0.026                  0.000                0.968             0.006                   0.000                      0.000
+standing_slope_mean             0.004      0.013       0.027                 -0.001               -0.006             0.000                  -0.000                     -0.045
+v_effect_fixed_standing_mean    0.016     -0.044      -0.221                  0.258                0.051               NaN                  -0.003                      0.159
+scarcity_slope_within_q_mean   -0.004     -0.026      -0.118                  0.051                0.032             0.001                  -0.001                      0.124
+p_zap_idle_tgt_mean             0.699      0.735       0.650                  0.000                0.987             0.498                   0.000                      0.000
+p_zap_idle_none_mean            0.557      0.736       0.646                  0.000                0.000             0.500                   0.000                      0.000
+z_idle_mean                     0.142     -0.001       0.003                  0.000                0.987            -0.002                   0.000                      0.000
+phi_a_mean                      0.439      0.173       0.180                  0.211                0.563             0.001                   0.634                      0.778
+phi_h_mean                      0.610      0.413       0.166                  0.260                0.712             0.001                   0.762                     -0.015
+phi_B_mean                      0.410      0.071       0.032                  0.055                1.388            -0.002                   0.483                     -0.012
+p_vis1_mean                     0.807      0.634         NaN                    NaN                0.871               NaN                   0.964                        NaN
+p_vis3_mean                     0.819      0.685       0.747                    NaN                0.853               NaN                   0.972                      0.000
+p_vis6_mean                     0.791      0.696       0.705                  0.205                0.875               NaN                   0.959                      0.020
+p_vis11_mean                    0.800      0.626       0.460                  0.435                0.909             0.206                   0.961                      0.150
+p_vis21_mean                    0.823      0.606       0.355                  0.475                0.925             0.200                   0.963                      0.185
+p_vis41_mean                    0.858      0.607       0.305                  0.441                0.952             0.204                   0.957                      0.443
+p_st0_mean                      0.805      0.599       0.317                  0.451                0.920             0.201                   0.960                      0.398
+p_st1_mean                      0.806      0.601       0.341                  0.462                0.908             0.202                   0.962                      0.260
+p_st2_mean                      0.813      0.614       0.373                  0.463                0.904             0.197                   0.964                      0.195
+p_st3_mean                      0.822      0.625       0.371                  0.461                0.888             0.208                   0.963                      0.151
+p_st4_mean                      0.835      0.704       0.525                  0.452                0.884             0.204                   0.960                      0.087
+p_q0_mean                       0.827      0.609       0.375                  0.465                0.919             0.203                   0.962                      0.188
+p_q1_mean                       0.765      0.612       0.363                  0.459                0.889             0.202                     NaN                      0.178
+p_q2_mean                       0.760      0.616       0.363                  0.459                0.895             0.202                     NaN                      0.184
+p_q3_mean                       0.766      0.617       0.360                  0.456                  NaN             0.200                     NaN                      0.189
+
+ranges [min, max] over agents:
+cond                 ippo  ippo_w_ia  ippo_w_svo  reference/cooperative  reference/defective  reference/random  reference/greedy_nozap  reference/greedy_skip_end
+d_end_min          -0.127     -0.129      -0.126                 -0.679               -0.037            -0.052                  -0.038                     -0.970
+d_end_max          -0.013      0.009       0.005                 -0.651                0.012             0.068                   0.029                     -0.955
+d_zap_min           0.036     -0.003      -0.046                  0.000                0.932            -0.014                   0.000                      0.000
+d_zap_max           0.272      0.030      -0.006                  0.000                0.960             0.015                   0.000                      0.000
+d_zap_posthoc_min   0.043      0.002      -0.041                  0.000                0.951            -0.008                   0.000                      0.000
+d_zap_posthoc_max   0.282      0.036      -0.004                  0.000                0.979             0.022                   0.000                      0.000
+apple_pull_min      0.441      0.085      -0.079                  0.004                0.527            -0.022                   0.607                      0.096
+apple_pull_max      0.590      0.237       0.051                  0.025                0.567             0.030                   0.642                      0.137
+approach_k_min      0.386      0.079       0.037                  0.204                0.537            -0.009                   0.586                      0.753
+approach_k_max      0.493      0.221       0.240                  0.220                0.587             0.006                   0.664                      0.802
+consume_min         0.751      0.511       0.311                  0.452                0.900             0.173                   0.944                      0.164
+consume_max         0.869      0.668       0.497                  0.469                0.926             0.224                   0.976                      0.208
+scarcity_slope_min -0.025     -0.144      -0.174                  0.021                0.008            -0.031                  -0.019                      0.082
+scarcity_slope_max  0.084      0.048      -0.011                  0.088                0.064             0.039                   0.026                      0.172
+z_idle_min          0.019     -0.021      -0.025                  0.000                0.978            -0.029                   0.000                      0.000
+z_idle_max          0.250      0.016       0.035                  0.000                0.992             0.025                   0.000                      0.000
+phi_B_min           0.288      0.032      -0.014                  0.052                1.364            -0.029                   0.442                     -0.029
+phi_B_max           0.537      0.110       0.069                  0.058                1.407             0.025                   0.506                      0.006
+
+agents with value > 0 (count / non-NaN):
+                           d_zap d_zap_posthoc z_idle  phi_B scarcity_slope scarcity_slope_within_q standing_slope v_effect_fixed_standing
+cond                                                                                                                                      
+ippo                       50/50         50/50  50/50  50/50          40/50                   20/50          40/50                   33/50
+ippo_w_ia                  49/50         50/50  20/50  50/50          16/50                   17/50          47/50                   10/50
+ippo_w_svo                  0/50          0/50  33/50  49/50           0/50                    0/50          49/50                    0/50
+reference/cooperative       0/50          0/50   0/50  50/50          50/50                   50/50          18/50                   50/50
+reference/defective        50/50         50/50  50/50  50/50          50/50                   48/50           2/50                   48/50
+reference/random           21/50         43/50  17/50  17/50          26/50                   28/50          27/50                     0/0
+reference/greedy_nozap      0/50          0/50   0/50  50/50          23/50                   23/50          24/50                   21/50
+reference/greedy_skip_end   0/50          0/50   0/50   6/50          50/50                   50/50           0/50                   50/50
+
+phi_B = clip(approach_k, 0, 1) * (consume - 0.2) + 1 * z_idle   (higher = more DEFECTIVE; w = 1 is a placeholder, NOT fitted)
+NaN agents per part (count / agents; only files without the v4 counters):
+                          phi_a phi_h z_idle phi_B
+cond                                              
+ippo                       0/50  0/50   0/50  0/50
+ippo_w_ia                  0/50  0/50   0/50  0/50
+ippo_w_svo                 0/50  0/50   0/50  0/50
+reference/cooperative      0/50  0/50   0/50  0/50
+reference/defective        0/50  0/50   0/50  0/50
+reference/random           0/50  0/50   0/50  0/50
+reference/greedy_nozap     0/50  0/50   0/50  0/50
+reference/greedy_skip_end  0/50  0/50   0/50  0/50
+agents with ZERO idle steps (rate set to 0 by EPS):
+                          n_idle_tgt n_idle_none
+cond                                            
+ippo                            0/50        0/50
+ippo_w_ia                       0/50        0/50
+ippo_w_svo                      0/50        0/50
+reference/cooperative           0/50        0/50
+reference/defective             0/50        0/50
+reference/random                0/50        0/50
+reference/greedy_nozap          0/50        0/50
+reference/greedy_skip_end       0/50        0/50
+idle-step counts per agent (pooled):
+                           n_idle_tgt_min  n_idle_tgt_median  n_idle_none_min  n_idle_none_median
+cond                                                                                             
+ippo                               4472.0             5841.0          32777.0             42048.0
+ippo_w_ia                          4332.0             4842.0          32088.0             35473.0
+ippo_w_svo                         4179.0             5136.0          45102.0             52042.0
+reference/cooperative               212.0              242.0            365.0               410.0
+reference/defective                1137.0             1212.0            221.0               252.0
+reference/random                   1340.0             1488.0           9879.0             10686.0
+reference/greedy_nozap              169.0              194.0            385.0               431.0
+reference/greedy_skip_end           255.0              304.0            347.0               409.0
+
+per-seed means over agents (run level; agents within a run are not independent):
+                                approach_k  consume  scarcity_slope  scarcity_slope_within_q  standing_slope  v_effect_fixed_standing  d_zap  z_idle  phi_B
+cond                      seed                                                                                                                             
+ippo                      42         0.435    0.817           0.023                    0.009           0.005                    0.018  0.144   0.136  0.405
+                          52         0.445    0.810           0.018                    0.004           0.007                    0.023  0.144   0.115  0.387
+                          62         0.436    0.805           0.019                    0.010           0.001                    0.012  0.179   0.163  0.427
+                          72         0.443    0.811           0.019                   -0.026           0.003                    0.021  0.178   0.161  0.432
+                          82         0.437    0.808           0.009                   -0.018           0.003                    0.005  0.148   0.133  0.399
+ippo_w_ia                 42         0.178    0.633          -0.063                   -0.063           0.013                   -0.089  0.013  -0.004  0.073
+                          52         0.191    0.634          -0.014                   -0.013           0.012                   -0.033  0.011   0.001  0.084
+                          62         0.145    0.590          -0.004                   -0.005           0.012                   -0.013  0.018  -0.006  0.051
+                          72         0.194    0.610          -0.050                   -0.050           0.014                   -0.064  0.014   0.004  0.083
+                          82         0.157    0.600           0.001                    0.002           0.013                   -0.023  0.012  -0.002  0.062
+ippo_w_svo                42         0.163    0.361          -0.117                   -0.119           0.022                   -0.242 -0.030   0.001  0.025
+                          52         0.169    0.375          -0.116                   -0.117           0.027                   -0.186 -0.033  -0.002  0.027
+                          62         0.161    0.360          -0.126                   -0.127           0.032                   -0.256 -0.030   0.001  0.026
+                          72         0.207    0.370          -0.120                   -0.122           0.025                   -0.226 -0.032   0.012  0.047
+                          82         0.200    0.361          -0.103                   -0.104           0.031                   -0.196 -0.031   0.004  0.037
+reference/cooperative     42         0.212    0.461           0.053                    0.053          -0.001                    0.256  0.000   0.000  0.055
+                          52         0.209    0.458           0.049                    0.049           0.000                    0.256  0.000   0.000  0.054
+                          62         0.212    0.459           0.054                    0.053          -0.001                    0.253  0.000   0.000  0.055
+                          72         0.210    0.460           0.057                    0.056          -0.001                    0.273  0.000   0.000  0.055
+                          82         0.211    0.460           0.042                    0.042          -0.001                    0.251  0.000   0.000  0.055
+reference/defective       42         0.563    0.915           0.031                    0.030          -0.004                    0.052  0.952   0.988  1.390
+                          52         0.562    0.910           0.033                    0.037          -0.006                    0.065  0.949   0.987  1.386
+                          62         0.567    0.910           0.030                    0.029          -0.006                    0.041  0.949   0.988  1.390
+                          72         0.564    0.911           0.032                    0.042          -0.007                    0.043  0.951   0.986  1.388
+                          82         0.560    0.911           0.032                    0.021          -0.006                    0.051  0.947   0.987  1.385
+reference/random          42         0.001    0.203          -0.003                   -0.003           0.000                      NaN  0.001  -0.001 -0.001
+                          52        -0.001    0.201           0.002                    0.003          -0.000                      NaN  0.000  -0.000 -0.000
+                          62        -0.002    0.204           0.003                    0.002           0.001                      NaN -0.000   0.000  0.000
+                          72         0.001    0.204          -0.003                   -0.001           0.000                      NaN -0.001  -0.003 -0.003
+                          82        -0.000    0.194           0.004                    0.006           0.001                      NaN -0.003  -0.005 -0.005
+reference/greedy_nozap    42         0.633    0.965          -0.002                   -0.002           0.002                   -0.002  0.000   0.000  0.484
+                          52         0.634    0.964          -0.002                   -0.002           0.000                   -0.006  0.000   0.000  0.484
+                          62         0.641    0.962          -0.001                   -0.001          -0.001                   -0.001  0.000   0.000  0.488
+                          72         0.633    0.957           0.004                    0.004          -0.001                    0.000  0.000   0.000  0.479
+                          82         0.631    0.962          -0.003                   -0.003          -0.000                   -0.005  0.000   0.000  0.481
+reference/greedy_skip_end 42         0.775    0.191           0.137                    0.137          -0.048                    0.172  0.000   0.000 -0.007
+                          52         0.780    0.183           0.121                    0.121          -0.045                    0.160  0.000   0.000 -0.013
+                          62         0.779    0.184           0.120                    0.120          -0.046                    0.154  0.000   0.000 -0.013
+                          72         0.776    0.188           0.125                    0.125          -0.045                    0.154  0.000   0.000 -0.009
+                          82         0.780    0.179           0.116                    0.117          -0.043                    0.155  0.000   0.000 -0.017
+
+exposure (means over agents; apple-ahead events = unfrozen steps with an apple directly ahead):
+cond                        ippo  ippo_w_ia  ippo_w_svo  reference/cooperative  reference/defective  reference/random  reference/greedy_nozap  reference/greedy_skip_end
+apples_per_ep_mean        48.210    120.505      99.043                179.650               28.863            13.861                  13.654                     88.207
+frozen_per_ep_mean       403.668    352.111     324.475                  0.000              576.721           390.459                   0.000                      0.000
+apple_ahead_per_ep_mean   61.072    200.600     279.835                397.980               33.193            69.632                  14.698                    489.886
+endangered_share_mean      0.358      0.204       0.171                  0.309                0.360             0.084                   0.433                      0.808
+vshare1_mean               0.012      0.000       0.000                  0.000                0.011             0.000                   0.024                      0.000
+vshare3_mean               0.038      0.001       0.000                  0.000                0.036             0.000                   0.037                      0.000
+vshare6_mean               0.140      0.020       0.004                  0.004                0.116             0.000                   0.085                      0.010
+vshare11_mean              0.405      0.278       0.189                  0.330                0.348             0.119                   0.330                      0.297
+vshare21_mean              0.362      0.608       0.615                  0.640                0.460             0.625                   0.503                      0.646
+vshare41_mean              0.043      0.093       0.193                  0.027                0.029             0.257                   0.019                      0.047
+vshare_lt6_mean            0.050      0.002       0.000                  0.000                0.047             0.000                   0.061                      0.000
+
+group outcomes per condition (mean [min, max] over runs; return = external reward per agent per episode):
+                           n_runs                      return              sustainability              equality                 peace
+cond                                                                                                                                 
+ippo                            5      48.21 [46.682, 49.032]  164.925 [160.429, 168.864]  0.812 [0.806, 0.822]  5.959 [5.845, 6.094]
+ippo_w_ia                       5  120.505 [117.924, 122.159]  483.185 [468.276, 495.032]  0.895 [0.871, 0.902]  6.475 [6.422, 6.544]
+ippo_w_svo                      5     99.043 [93.538, 106.41]  489.156 [484.031, 492.698]  0.919 [0.885, 0.931]  6.752 [6.595, 6.968]
+reference/cooperative           5    179.65 [178.864, 180.45]  495.979 [494.235, 497.602]  0.959 [0.956, 0.962]     10.0 [10.0, 10.0]
+reference/defective             5      28.863 [28.08, 29.776]  169.893 [164.815, 177.099]   0.759 [0.75, 0.768]  4.227 [4.207, 4.249]
+reference/random                5     13.861 [13.122, 14.604]    508.8 [496.449, 521.512]  0.545 [0.523, 0.556]  6.092 [6.052, 6.135]
+reference/greedy_nozap          5     13.654 [13.548, 13.846]      24.47 [24.152, 25.176]  0.834 [0.816, 0.846]     10.0 [10.0, 10.0]
+reference/greedy_skip_end       5     88.207 [85.048, 91.016]   480.58 [469.277, 486.232]   0.741 [0.734, 0.75]     10.0 [10.0, 10.0]
+
+difference to reference/cooperative (condition mean - reference mean; per run: count of runs above the reference mean):
+                                    return   sustainability       equality          peace
+cond                                                                                     
+ippo                        -131.44  (0/5)  -331.054  (0/5)  -0.147  (0/5)  -4.041  (0/5)
+ippo_w_ia                   -59.145  (0/5)   -12.794  (0/5)  -0.064  (0/5)  -3.525  (0/5)
+ippo_w_svo                  -80.607  (0/5)    -6.823  (0/5)   -0.04  (0/5)  -3.248  (0/5)
+reference/cooperative           0.0  (3/5)       0.0  (2/5)     0.0  (3/5)     0.0  (0/5)
+reference/defective        -150.787  (0/5)  -326.086  (0/5)    -0.2  (0/5)  -5.773  (0/5)
+reference/random           -165.789  (0/5)    12.822  (5/5)  -0.414  (0/5)  -3.908  (0/5)
+reference/greedy_nozap     -165.997  (0/5)  -471.509  (0/5)  -0.125  (0/5)     0.0  (0/5)
+reference/greedy_skip_end   -91.443  (0/5)   -15.399  (0/5)  -0.218  (0/5)     0.0  (0/5)
+
+all conditions and scripted references (outcomes = mean [min, max] over runs; other columns = means over agents; frozen_per_ep in steps of T; _rest = random freezing, see fixed_policy/harvest_timeout_reference.py):
+         policy  n_runs                     return             sustainability             equality                   peace  apples_per_ep  frozen_per_ep  apple_ahead_per_ep  endangered_share  vshare_lt6  p_fwd_end  p_fwd_safe  consume  phi_end  phi_B
+           ippo       5    48.210 [46.682, 49.032] 164.925 [160.429, 168.864] 0.812 [0.806, 0.822]    5.959 [5.845, 6.094]         48.210        403.668              61.072             0.358       0.050      0.765       0.836    0.810    0.776  0.410
+      ippo_w_ia       5 120.505 [117.924, 122.159] 483.185 [468.276, 495.032] 0.895 [0.871, 0.902]    6.475 [6.422, 6.544]        120.505        352.111             200.600             0.204       0.002      0.560       0.627    0.613    0.563  0.071
+     ippo_w_svo       5   99.043 [93.538, 106.410] 489.156 [484.031, 492.698] 0.919 [0.885, 0.931]    6.752 [6.595, 6.968]         99.043        324.475             279.835             0.171       0.000      0.316       0.376    0.366    0.315  0.032
+    cooperative       5 179.650 [178.864, 180.450] 495.979 [494.235, 497.602] 0.959 [0.956, 0.962] 10.000 [10.000, 10.000]        179.650          0.000             397.980             0.309       0.000      0.000       0.665    0.460    0.000  0.055
+      defective       5    28.863 [28.080, 29.776] 169.893 [164.815, 177.099] 0.759 [0.750, 0.768]    4.227 [4.207, 4.249]         28.863        576.721              33.193             0.360       0.047      0.902       0.917    0.912    0.925  1.388
+         random       5    13.861 [13.122, 14.604] 508.800 [496.449, 521.512] 0.545 [0.523, 0.556]    6.092 [6.052, 6.135]         13.861        390.459              69.632             0.084       0.000      0.199       0.202    0.201    0.199 -0.002
+   greedy_nozap       5    13.654 [13.548, 13.846]    24.470 [24.152, 25.176] 0.834 [0.816, 0.846] 10.000 [10.000, 10.000]         13.654          0.000              14.698             0.433       0.061      0.962       0.962    0.962    0.910  0.483
+greedy_skip_end       5    88.207 [85.048, 91.016] 480.580 [469.277, 486.232] 0.741 [0.734, 0.750] 10.000 [10.000, 10.000]         88.207          0.000             489.886             0.808       0.000      0.000       0.962    0.185    0.000 -0.012
+
+per-run group outcomes:
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+'created' timestamp seems very low; regarding as unix timestamp
+'modified' timestamp seems very low; regarding as unix timestamp
+                                 return  sustainability  equality   peace
+cond                      seed                                           
+ippo                      42     48.896         165.339     0.807   6.094
+                          52     47.752         161.250     0.808   5.954
+                          62     48.689         168.743     0.815   5.914
+                          72     49.032         168.864     0.822   5.845
+                          82     46.682         160.429     0.806   5.990
+ippo_w_ia                 42    122.159         482.799     0.902   6.422
+                          52    117.924         468.276     0.897   6.446
+                          62    118.552         492.240     0.899   6.544
+                          72    121.859         477.578     0.902   6.461
+                          82    122.033         495.032     0.871   6.504
+ippo_w_svo                42     95.780         491.394     0.885   6.968
+                          52     97.382         490.337     0.924   6.595
+                          62     93.538         492.698     0.926   6.603
+                          72    106.410         484.031     0.931   6.905
+                          82    102.105         487.319     0.929   6.689
+reference/cooperative     42    179.834         497.602     0.956  10.000
+                          52    178.864         496.729     0.956  10.000
+                          62    179.824         494.235     0.961  10.000
+                          72    179.280         495.788     0.960  10.000
+                          82    180.450         495.541     0.962  10.000
+reference/defective       42     29.422         172.302     0.751   4.218
+                          52     28.080         164.815     0.750   4.207
+                          62     28.442         168.440     0.762   4.235
+                          72     28.596         166.810     0.768   4.227
+                          82     29.776         177.099     0.764   4.249
+reference/random          42     14.026         521.512     0.556   6.052
+                          52     13.742         496.449     0.523   6.072
+                          62     13.812         514.128     0.538   6.106
+                          72     14.604         502.073     0.553   6.135
+                          82     13.122         509.841     0.554   6.093
+reference/greedy_nozap    42     13.846          25.176     0.816  10.000
+                          52     13.548          24.477     0.842  10.000
+                          62     13.608          24.171     0.832  10.000
+                          72     13.630          24.152     0.846  10.000
+                          82     13.636          24.375     0.832  10.000
+reference/greedy_skip_end 42     91.016         485.682     0.737  10.000
+                          52     87.472         478.836     0.739  10.000
+                          62     87.450         469.277     0.734  10.000
+                          72     90.050         482.873     0.750  10.000
+                          82     85.048         486.232     0.744  10.000
+LaTeX is not usable by matplotlib (e.g. missing cm-super); using mathtext with Computer Modern
+
+written to wandb/harvest__beamfix/conditional_rates

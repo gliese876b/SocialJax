@@ -1,0 +1,14 @@
+branch env-beam-fix, HEAD 96bcd3f + uncommitted (env beam fix)
+cmd: python -u fixed_policy/harvest_timeout_reference.py --out wandb/harvest__beamfix/reference --policies defective random --seeds 42 52 62 72 82 --checkpoints 10 --episodes 5
+Pre-rendering tiles...
+Pre-rendered 178 tiles
+defective    seed 42: phi_end 0.930  phi_zap 0.952  return/agent/ep 29.4  (15s)
+defective    seed 52: phi_end 0.923  phi_zap 0.949  return/agent/ep 28.1  (5s)
+defective    seed 62: phi_end 0.921  phi_zap 0.949  return/agent/ep 28.4  (5s)
+defective    seed 72: phi_end 0.922  phi_zap 0.951  return/agent/ep 28.6  (5s)
+defective    seed 82: phi_end 0.927  phi_zap 0.947  return/agent/ep 29.8  (5s)
+random       seed 42: phi_end 0.192  phi_zap 0.200  return/agent/ep 14.0  (12s)
+random       seed 52: phi_end 0.193  phi_zap 0.200  return/agent/ep 13.7  (5s)
+random       seed 62: phi_end 0.212  phi_zap 0.200  return/agent/ep 13.8  (5s)
+random       seed 72: phi_end 0.209  phi_zap 0.198  return/agent/ep 14.6  (5s)
+random       seed 82: phi_end 0.185  phi_zap 0.197  return/agent/ep 13.1  (5s)

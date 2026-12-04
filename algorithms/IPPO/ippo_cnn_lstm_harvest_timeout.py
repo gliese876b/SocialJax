@@ -36,6 +36,13 @@ import imageio
 SCRIPT_PATH = os.path.abspath(__file__)
 # sys.path as seen by this process (cwd entry made absolute), handed to the eval subprocess so it
 # can import socialjax the same way even when it is only importable through the cwd (python -m ...)
+# Policy-level conditional counters from the env info (harvest_timeout), summed per episode and written to
+# the per-agent eval JSONs next to the older counters. P(fwd | endangered ahead) = endangered_ahead_fwd /
+# endangered_ahead, P(fwd | safe apple ahead) = safe_ahead_fwd / safe_ahead, P(zap | target) = target_zaps /
+# zap_opportunities, P(zap | no target) = no_target_zaps / no_target (all per opportunity; see the env).
+from socialjax.environments.common_harvest.harvest_timeout import (
+    COND_EVENT_KEYS, VISIBLE_APPLE_BINS, EVAL_EVENT_KEYS, STANDING_BINS, standing_time_counts, Actions)
+ALL_COND_KEYS = COND_EVENT_KEYS + EVAL_EVENT_KEYS   # env-side + evaluator-side (standing / episode quarter) counters
 LAUNCH_SYS_PATH = [os.path.abspath(p) if p else os.getcwd() for p in sys.path]
 
 
@@ -811,6 +818,7 @@ def make_train(config):
                         "endangered_opportunities": raw_data["endangered_opportunities"][:, agent_idx].tolist(),
                         "zap_opportunities": raw_data["zap_opportunities"][:, agent_idx].tolist(),
                         "zap_successes": raw_data["zap_successes"][:, agent_idx].tolist(),
+                        **{k: raw_data[k][:, agent_idx].tolist() for k in ALL_COND_KEYS if k in raw_data},
                         "frozen_steps": raw_data["freeze_steps"][:, agent_idx].tolist(),
                         "sustainability": raw_data["pos_reward_timesteps"][:, agent_idx].tolist(),
                         # Intrinsic motivation tracing (zero when social_conformity not active)
@@ -1061,7 +1069,10 @@ def run_evaluation_episodes(params, config, eval_seed, num_episodes=10):
     im_type = im_cfg.get("im_type")  # None, "ia", "svo", or "social_conformity"
     shaped_key = "shaped_rewards" if im_type is not None else "group_shared_rewards"
     greedy = config.get("EVAL_GREEDY", False)   # evaluation only; training rollouts stay stochastic
- 
+    # EVAL_NO_ZAP (evaluation-only ablation, default off): every sampled zap_forward is replaced by stay before
+    # env.step, so nobody is frozen by zaps; used to test whether chance freezing sustains the field (decisions_log 2026-12-01)
+    no_zap = config.get("EVAL_NO_ZAP", False)
+
     track_conformity = (
         im_type == "social_conformity"
         and not config["PARAMETER_SHARING"]
@@ -1104,7 +1115,8 @@ def run_evaluation_episodes(params, config, eval_seed, num_episodes=10):
         # Trackers
         action_counts = jnp.zeros((eval_env.num_agents, num_actions))
         apple_counts = jnp.zeros(eval_env.num_agents)
-        event_counts = jnp.zeros((eval_env.num_agents, 5))
+        event_counts = jnp.zeros((eval_env.num_agents, 5 + len(ALL_COND_KEYS)))
+        reward_trace = jnp.full((eval_env.num_agents,), 1e-7)   # shadow trace for the standing counters
         # General reward-shaping tracers — always populated regardless of im_type
         original_rewards_sum = jnp.zeros(eval_env.num_agents)
         shaped_rewards_sum   = jnp.zeros(eval_env.num_agents)
@@ -1114,7 +1126,7 @@ def run_evaluation_episodes(params, config, eval_seed, num_episodes=10):
             (obs, state, episode_rewards, pos_reward_sum, pos_reward_counts,
              current_total_freeze_steps, steps_taken, current_actions, current_apples,
              current_events,
-             current_original_rewards_sum, current_shaped_rewards_sum, rng, done, hidden) = carry
+             current_original_rewards_sum, current_shaped_rewards_sum, rng, done, hidden, reward_trace) = carry
  
             # Select actions with hidden states
             # `done` is the done flag of the previous step -> reset flag for the LSTM
@@ -1124,6 +1136,8 @@ def run_evaluation_episodes(params, config, eval_seed, num_episodes=10):
                 pi, _, new_hidden = network.apply(params, (obs_batch[None], reset[None]), hidden)
                 rng, _rng = jax.random.split(rng)
                 action = pi.mode() if greedy else pi.sample(seed=_rng)
+                if no_zap:
+                    action = jnp.where(action == Actions.zap_forward, Actions.stay, action)
                 env_act = unbatchify(action.squeeze(0), eval_env.agents, 1, eval_env.num_agents)
                 env_act = [v.squeeze() for v in env_act.values()]
             else:
@@ -1138,6 +1152,8 @@ def run_evaluation_episodes(params, config, eval_seed, num_episodes=10):
                     )
                     rng, _rng = jax.random.split(rng)
                     action = pi.mode() if greedy else pi.sample(seed=_rng)
+                    if no_zap:
+                        action = jnp.where(action == Actions.zap_forward, Actions.stay, action)
                     env_act.append(action.squeeze())
                     new_hidden.append(new_hidden_i)
  
@@ -1170,9 +1186,12 @@ def run_evaluation_episodes(params, config, eval_seed, num_episodes=10):
  
             new_apples = current_apples + info["apples_collected"] * (1 - done_flag)
 
-            new_events = current_events + jnp.stack(
+            reward_trace, eval_counts = standing_time_counts(reward_trace, info["original_rewards"].astype(jnp.float32),
+                                                             info, t, max_steps)
+            new_events = current_events + jnp.concatenate([jnp.stack(
                 [info["endangered_apples_collected"], info["endangered_opportunities"], info["zap_hits"],
-                info["zap_opportunities"], info["zap_successes"]], axis=-1) * (1 - done_flag)
+                info["zap_opportunities"], info["zap_successes"]] + [info[k] for k in COND_EVENT_KEYS],
+                axis=-1), eval_counts], axis=-1) * (1 - done_flag)
  
             steps_taken = steps_taken + (1 - done_flag)
  
@@ -1209,19 +1228,19 @@ def run_evaluation_episodes(params, config, eval_seed, num_episodes=10):
             return (obs, state, episode_rewards, pos_reward_sum, pos_reward_counts,
                     new_total_freeze_steps, steps_taken, new_actions, new_apples,
                     new_events,
-                    new_original_rewards_sum, new_shaped_rewards_sum, rng, done_flag, new_hidden), None
+                    new_original_rewards_sum, new_shaped_rewards_sum, rng, done_flag, new_hidden, reward_trace), None
  
         # Run episode for max steps
         max_steps = config["ENV_KWARGS"].get("num_inner_steps", 1000)
         (_, _, final_rewards, final_pos_sum, final_pos_counts,
          final_freeze_steps, final_steps, final_actions, final_apples,
          final_events,
-         final_original_rewards_sum, final_shaped_rewards_sum, _, _, _), _ = jax.lax.scan(
+         final_original_rewards_sum, final_shaped_rewards_sum, _, _, _, _), _ = jax.lax.scan(
             episode_step,
             (obs, state, episode_rewards, positive_reward_timesteps_sum,
              positive_reward_counts, total_freeze_steps, 0.0, action_counts, apple_counts,
              event_counts,
-             original_rewards_sum, shaped_rewards_sum, rng, jnp.array(False), hidden),
+             original_rewards_sum, shaped_rewards_sum, rng, jnp.array(False), hidden, reward_trace),
             jnp.arange(max_steps),
             length=max_steps
         )
@@ -1298,6 +1317,7 @@ def run_evaluation_episodes(params, config, eval_seed, num_episodes=10):
         "zap_hits":                    all_events[..., 2],
         "zap_opportunities":           all_events[..., 3],
         "zap_successes":               all_events[..., 4],
+        **{k: all_events[..., 5 + j] for j, k in enumerate(ALL_COND_KEYS)},
         "freeze_steps": all_freeze_steps,                # Shape: (episodes, agents)
         "pos_reward_timesteps": all_positive_reward_timesteps,  # Shape: (episodes, agents)
         "original_rewards": all_original_rewards,        # Shape: (episodes, agents)

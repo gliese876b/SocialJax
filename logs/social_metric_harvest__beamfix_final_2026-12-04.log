@@ -1,0 +1,126 @@
+branch env-beam-fix, HEAD 96bcd3f + uncommitted; start 2026-12-04T15:59:09+03:00
+cmd: python harvest_social_metric.py wandb/harvest__beamfix_final --no-usetex
+loading
+  ippo                     5 runs, seeds [42, 52, 62, 72, 82], 10 agents, 10 checkpoints
+  ippo_w_ia                5 runs, seeds [42, 52, 62, 72, 82], 10 agents, 10 checkpoints
+  ippo_w_svo               5 runs, seeds [42, 52, 62, 72, 82], 10 agents, 10 checkpoints
+  reference/cooperative    5 runs, seeds [42, 52, 62, 72, 82], 10 agents, 10 checkpoints
+  reference/defective      5 runs, seeds [42, 52, 62, 72, 82], 10 agents, 10 checkpoints
+  reference/random         5 runs, seeds [42, 52, 62, 72, 82], 10 agents, 10 checkpoints
+
+metric: m_i = 0.750*Act*2*(max(Pull, 0) - 0.5) + 0.250*(Zap - 0) per episode, phi_i = mean over episodes (last 50 checkpoints), phi_bar = mean over agents; higher = more DEFECTIVE; Act chance c = 0.2
+  cooperative: phi <= -0.05   defective: phi >= 0.05   (declared, not fitted)
+
+components (episode means), mean [min, max] over agents
+                                        act                    pull                    zap               greed_term               zap_term                      phi               consume         p_fwd_noapple             p_zap_tgt            p_zap_none
+cond                                                                                                                                                                                                                                                       
+ippo                   0.773 [0.696, 0.862]    0.736 [0.643, 0.838]   0.267 [0.058, 0.481]     0.384 [0.229, 0.594]   0.267 [0.058, 0.481]     0.355 [0.228, 0.486]  0.818 [0.756, 0.890]  0.309 [0.224, 0.367]  0.710 [0.562, 0.789]  0.561 [0.476, 0.645]
+ippo_w_ia              0.514 [0.349, 0.590]    0.304 [0.159, 0.417]  0.009 [-0.049, 0.047]  -0.190 [-0.306, -0.092]  0.009 [-0.049, 0.047]  -0.140 [-0.230, -0.068]  0.611 [0.479, 0.672]  0.438 [0.285, 0.489]  0.738 [0.663, 0.783]  0.733 [0.646, 0.773]
+ippo_w_svo             0.211 [0.161, 0.369]  -0.023 [-0.135, 0.092]  0.018 [-0.043, 0.065]  -0.197 [-0.324, -0.156]  0.018 [-0.043, 0.065]  -0.143 [-0.242, -0.114]  0.369 [0.328, 0.496]  0.381 [0.329, 0.486]  0.656 [0.482, 0.724]  0.646 [0.479, 0.713]
+reference/cooperative  0.325 [0.316, 0.337]    0.024 [0.008, 0.045]   0.000 [0.000, 0.000]  -0.296 [-0.305, -0.291]   0.000 [0.000, 0.000]  -0.222 [-0.228, -0.218]  0.460 [0.453, 0.470]  0.446 [0.437, 0.453]  0.000 [0.000, 0.000]  0.000 [0.000, 0.000]
+reference/defective    0.885 [0.853, 0.907]    0.853 [0.817, 0.882]   0.978 [0.925, 0.992]     0.640 [0.585, 0.706]   0.978 [0.925, 0.992]     0.725 [0.675, 0.776]  0.908 [0.882, 0.926]  0.368 [0.355, 0.382]  0.987 [0.977, 0.993]  0.000 [0.000, 0.000]
+reference/random       0.030 [0.009, 0.060]  -0.002 [-0.048, 0.044]  0.010 [-0.044, 0.066]  -0.021 [-0.038, -0.007]  0.010 [-0.044, 0.066]   -0.014 [-0.032, 0.001]  0.193 [0.157, 0.230]  0.194 [0.187, 0.200]  0.505 [0.477, 0.533]  0.500 [0.486, 0.509]
+
+opportunities per agent (sums over the window), mean over agents
+                       opp_apple  opp_noapple  opp_idle_tgt  opp_idle_none
+cond                                                                      
+ippo                        3138        26546          1169           8411
+ippo_w_ia                  10045        22473           971           7280
+ippo_w_svo                 13995        19874          1023          10365
+reference/cooperative      19899        30101           243            410
+reference/defective         1660        19504          1212            251
+reference/random            3482        26995          1491          10664
+
+share of episodes with ZERO opportunities (term neutral in that episode), mean over agents
+                       zero_ep_opp_apple  zero_ep_opp_noapple  zero_ep_opp_idle_tgt  zero_ep_opp_idle_none
+cond                                                                                                      
+ippo                               0.000                0.000                 0.000                  0.000
+ippo_w_ia                          0.000                0.000                 0.000                  0.000
+ippo_w_svo                         0.000                0.000                 0.000                  0.000
+reference/cooperative              0.000                0.000                 0.007                  0.000
+reference/defective                0.001                0.000                 0.000                  0.009
+reference/random                   0.012                0.000                 0.000                  0.000
+
+random agents' [0.05, 0.95] band of phi (reference only): [-0.026, -0.003]
+
+per-condition agent statistics
+           greed_term                     zap_term                       phi                    
+                 mean   std    min    max     mean   std    min   max   mean   std    min    max
+cond                                                                                            
+ippo            0.384 0.069  0.229  0.594    0.267 0.096  0.058 0.481  0.355 0.052  0.228  0.486
+ippo_w_ia      -0.190 0.051 -0.306 -0.092    0.009 0.021 -0.049 0.047 -0.140 0.040 -0.230 -0.068
+ippo_w_svo     -0.197 0.028 -0.324 -0.156    0.018 0.021 -0.043 0.065 -0.143 0.023 -0.242 -0.114
+
+agents per region
+label                  ambiguous  cooperative  defective
+cond                                                    
+ippo                           0            0         50
+ippo_w_ia                      0           50          0
+ippo_w_svo                     0           50          0
+reference/cooperative          0           50          0
+reference/defective            0            0         50
+reference/random              50            0          0
+
+AUC = P(a defective-class agent scores higher than a cooperative-class agent)
+kind             greed_term   phi  zap_term
+cooperative                                
+ippo_w_ia             1.000 1.000     1.000
+ippo_w_svo            1.000 1.000     1.000
+all cooperative       1.000 1.000     1.000
+
+reference policies (mean over seeds)
+                       greed_term  zap_term    phi  return  sustainability  equality  peace
+cond                                                                                       
+reference/cooperative      -0.296     0.000 -0.222 179.650         495.979     0.959 10.000
+reference/defective         0.640     0.978  0.725  28.863         169.893     0.759  4.227
+reference/random           -0.021     0.010 -0.014  13.861         508.800     0.545  6.092
+
+runs: phi_bar (mean over agents) with min / max aggregators
+              phi               phi_min               phi_max              
+             mean    min    max    mean    min    max    mean    min    max
+cond                                                                       
+ippo        0.355  0.330  0.373   0.267  0.228  0.290   0.436  0.407  0.486
+ippo_w_ia  -0.140 -0.175 -0.121  -0.203 -0.230 -0.171  -0.091 -0.118 -0.068
+ippo_w_svo -0.143 -0.147 -0.140  -0.186 -0.242 -0.159  -0.117 -0.122 -0.114
+
+runs per region
+label       cooperative  defective
+cond                              
+ippo                  0          5
+ippo_w_ia             5          0
+ippo_w_svo            5          0
+
+runs (15): Spearman between run-level scores and group outcomes (within_cond: each condition's mean removed first)
+            rho_all                              rho_within_cond                             
+metric     equality  peace return sustainability        equality  peace return sustainability
+kind                                                                                         
+greed_term   -0.871 -0.854 -0.586         -0.782          -0.443 -0.079 -0.371         -0.364
+zap_term     -0.586 -0.504 -0.796         -0.739          -0.139 -0.014  0.118         -0.464
+phi          -0.839 -0.836 -0.571         -0.825          -0.561 -0.029 -0.364         -0.564
+
+over training: median within-run Spearman across all runs (diff = first differences after a 5-checkpoint rolling mean)
+            level                                  diff                               
+metric     return sustainability equality  peace return sustainability equality  peace
+kind                                                                                  
+greed_term -0.103         -0.224    0.030  0.200 -0.233         -0.217    0.117  0.300
+zap_term   -0.103         -0.091    0.236 -0.127 -0.117         -0.167    0.400 -0.167
+phi        -0.115         -0.212    0.152  0.030 -0.200         -0.300    0.200  0.150
+
+within populations: Spearman between an agent's score and its own return (median over runs)
+            rho_greed_term_own_return  rho_zap_term_own_return  rho_phi_own_return
+cond                                                                              
+ippo                           -0.297                    0.479              -0.067
+ippo_w_ia                      -0.164                    0.067              -0.042
+ippo_w_svo                      0.297                    0.079               0.333
+  pooled with run means removed: greed_term -0.117, zap_term +0.204, phi -0.032
+
+reliability: split-half Spearman (even vs odd episodes)
+kind               greed_term   phi  zap_term
+scope                                        
+all agents              0.964 0.943     0.648
+within ippo             0.706 0.684     0.771
+within ippo_w_ia        0.920 0.902    -0.001
+within ippo_w_svo       0.909 0.734    -0.309
+  ICC(1) of run-level scores by condition: greed_term 0.997, zap_term 0.981, phi 0.997
+
+wrote tables and PDF figures to wandb/harvest__beamfix_final/social_metric/

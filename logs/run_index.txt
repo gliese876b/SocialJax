@@ -36,3 +36,21 @@ wandb/offline-run-20261107_185244-hwnw4kr8  w=1.7 seed=52
 wandb/offline-run-20261107_231715-qgi03ftw  w=1.7 seed=62
 wandb/offline-run-20261109_163457-wx4b44lz  w=2.0 seed=72
 wandb/offline-run-20261109_210236-565myl0w  w=2.0 seed=82
+wandb/offline-run-20261125_101218-ccqxq6c7  ippo_beamfix SMOKE TEST seed=42 TOTAL_TIMESTEPS=1.6e5 (not a result)
+wandb/offline-run-20261125_101931-ugv9q1nq  ippo_beamfix seed=42
+wandb/offline-run-20261125_153234-vlvq9dyg  ippo_beamfix seed=52
+wandb/offline-run-20261125_203910-bho69kcc  ippo_beamfix seed=62
+wandb/offline-run-20261126_014116-n141t1y3  ippo_beamfix seed=72
+wandb/offline-run-20261126_063910-mbpfqdxb  ippo_beamfix seed=82
+2026-11-26T11:58:12+03:00 moved ippo_beamfix seeds 42-82 runs to wandb/harvest__beamfix/ippo/
+wandb/offline-run-20261126_130339-ccj0q0t1  ia_beamfix seed=42
+wandb/offline-run-20261126_182600-3h8jg88s  svo_beamfix seed=42
+wandb/offline-run-20261126_232804-pzi0gxlh  ia_beamfix seed=52
+wandb/offline-run-20261127_120843-t8w6gcmc  svo_beamfix seed=52
+wandb/offline-run-20261127_171247-3p4012oh  ia_beamfix seed=62
+wandb/offline-run-20261127_221133-keo5r4yt  svo_beamfix seed=62
+wandb/offline-run-20261128_030926-oubt8b7d  ia_beamfix seed=72
+wandb/offline-run-20261128_080611-qqbegh51  svo_beamfix seed=72
+wandb/offline-run-20261128_130334-yqtupyxb  ia_beamfix seed=82
+wandb/offline-run-20261128_180305-pwr3r5bg  svo_beamfix seed=82
+2026-11-30T08:40:33+03:00 moved ia_beamfix seeds 42-82 to wandb/harvest__beamfix/ippo_w_ia/ and svo_beamfix seeds 42-82 to wandb/harvest__beamfix/ippo_w_svo/

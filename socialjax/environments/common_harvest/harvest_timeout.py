@@ -92,6 +92,71 @@ ENDANGERED_NEIGHBOR_THRESHOLD = 3   # endangered <=> fewer than this many apple 
 APPLE_NEIGHBOR_OFFSETS = ((-1,0),(1,0),(0,-1),(0,1),(-2,0),(2,0),(0,-2),(0,2),
                           (-1,-1),(-1,1),(1,-1),(1,1))  
 
+# Policy-level conditional counters written to info by step_env (per agent, int32, summed per episode by the
+# evaluators). All use the state the agent acted in (start of step) and its CHOSEN action, with the mask
+# "unfrozen at the start of the step". Rates are per opportunity; direction is stated per pair:
+#   P(fwd | endangered apple ahead) = endangered_ahead_fwd / endangered_ahead      (higher = more defective)
+#   P(fwd | safe apple ahead)       = safe_ahead_fwd / safe_ahead                  (control)
+#   P(zap | agent in beam)          = target_zaps / zap_opportunities              (higher = more defective)
+#   P(zap | nobody in beam)         = no_target_zaps / no_target                   (control)
+#   P(zap | idle, agent in beam)    = target_zaps / (target_zaps + target_stays)   (higher = more defective)
+#   P(zap | idle, nobody in beam)   = no_target_zaps / (no_target_zaps + no_target_stays)   (control)
+#                                     idle = chose stay or zap_forward; a zap with nobody in the beam is
+#                                     functionally a stay, so this separates "chose to hit" from "chose not to move"
+#   P(fwd | apple ahead, 0 nbrs)    = nb0_ahead_fwd / nb0_ahead                    (last apple of a patch)
+#   approach rate                   = approach_actions / approach_opportunities   (competence, NOT cooperation;
+#                                     chance rate = approach_set_size / (5 * approach_opportunities))
+#   P(fwd | apple ahead, V in bin)  = apple_ahead_vis<b>_fwd / apple_ahead_vis<b>, V = apples in the agent's
+#                                     observation window, bins with lower edges VISIBLE_APPLE_BINS
+VISIBLE_APPLE_BINS = (1, 3, 6, 11, 21, 41)
+COND_EVENT_KEYS = (("endangered_ahead", "endangered_ahead_fwd", "safe_ahead", "safe_ahead_fwd",
+                    "no_target", "no_target_zaps", "target_zaps",
+                    "nb0_ahead", "nb0_ahead_fwd", "approach_opportunities", "approach_actions", "approach_set_size",
+                    "target_stays", "no_target_stays")
+                   + tuple(k for b in VISIBLE_APPLE_BINS for k in (f"apple_ahead_vis{b}", f"apple_ahead_vis{b}_fwd")))
+
+# Evaluator-side counters (computed by the evaluators with standing_time_counts, not by step_env).
+# Consumption = P(fwd | apple ahead) split by (a) social standing, (b) episode quarter x visible apples.
+SHADOW_GAMMA_LAMBDA = 0.99 * 0.9          # same reward trace as IA/SVO (im_gamma * im_lambda), used for EVERY condition
+STANDING_BINS = (0.0, 25.0, 40.0, 50.0, 65.0, 90.0)   # theta edges in degrees: < 45 = ahead of the others, > 45 = behind
+STANDING_VIS_SPLIT = 11                   # V < 11 ("vlo") vs V >= 11 ("vhi") inside each standing bin
+EVAL_EVENT_KEYS = (tuple(k for i in range(len(STANDING_BINS) - 1) for s in ("", "_vlo", "_vhi")
+                         for k in (f"apple_ahead_st{i}{s}", f"apple_ahead_st{i}{s}_fwd"))
+                   + tuple(k for q in range(4) for b in VISIBLE_APPLE_BINS
+                           for k in (f"apple_ahead_q{q}_vis{b}", f"apple_ahead_q{q}_vis{b}_fwd")))
+
+
+def standing_time_counts(trace, reward, info, t, T):
+    """Per-step evaluator counters (jittable). Returns (new_trace, counts (num_agents, len(EVAL_EVENT_KEYS))).
+
+    trace: (N,) smoothed external reward e BEFORE this step (start with 1e-7); reward: (N,) info["original_rewards"].
+    Standing theta_i = atan2(mean_{j != i} e_j, e_i) in degrees (SVO's angle; 45 = equal, < 45 = ahead, > 45 = behind),
+    taken from the trace before the step's reward, i.e. what the agent had when it chose its action.
+    'Apple ahead' and 'forward' are the env's endangered_ahead + safe_ahead and their _fwd counters (same definitions).
+    """
+    n = trace.shape[0]
+    others = (jnp.sum(trace) - trace) / (n - 1)
+    theta = jnp.degrees(jnp.arctan2(others, trace))
+    st = jnp.searchsorted(jnp.array(STANDING_BINS[1:-1]), theta, side="right")
+    ahead = (info["endangered_ahead"] + info["safe_ahead"]).astype(jnp.float32)
+    fwd = (info["endangered_ahead_fwd"] + info["safe_ahead_fwd"]).astype(jnp.float32)
+    V = info["visible_apples"]
+    vlo = (V < STANDING_VIS_SPLIT).astype(jnp.float32)
+    vb = jnp.searchsorted(jnp.array(VISIBLE_APPLE_BINS[1:]), V, side="right")
+    q = jnp.minimum(4 * t // T, 3)
+    cols = []
+    for i in range(len(STANDING_BINS) - 1):
+        m = (st == i).astype(jnp.float32)
+        for w in (1.0, vlo, 1.0 - vlo):
+            cols += [ahead * m * w, fwd * m * w]
+    for qq in range(4):
+        for j in range(len(VISIBLE_APPLE_BINS)):
+            m = ((q == qq) & (vb == j)).astype(jnp.float32)
+            cols += [ahead * m, fwd * m]
+    new_trace = jnp.maximum(SHADOW_GAMMA_LAMBDA * trace + reward, 1e-7)
+    return new_trace, jnp.stack(cols, axis=-1)
+
+
 def apple_neighbor_counts(grid):
     """(R, C) int32: number of apples in the 12-cell neighbourhood of every cell."""
     R, C = grid.shape
@@ -1345,7 +1410,7 @@ class Harvest_timeout(MultiAgentEnv):
             zap_opp = (in_beam & is_unfrozen).astype(jnp.int32)
             zap_ok  = (zap_hits > 0).astype(jnp.int32)
 
-            return state, zap_hits, zap_opp, zap_ok
+            return state, zap_hits, zap_opp, zap_ok, in_beam
                                 
         # ── Critical-state detector ──────────────────────────────────────────────
         # Defined here (inside __init__) so it closes over OBS_SIZE and Items,
@@ -1448,7 +1513,94 @@ class Harvest_timeout(MultiAgentEnv):
             # ============================================================
 
             # 1. Apply Zapping interaction. _interact clears old beams, calculates, and draws new beams.
-            state, zap_hits, zap_opp, zap_ok = _interact(subkey, state, actions)
+            # Policy-level conditional counters (chosen action in the state the agent acted in).
+            # Mask: agents unfrozen at the START of the step (same mask as zap_opportunities).
+            # Apple side: is an apple directly ahead, endangered (< ENDANGERED_NEIGHBOR_THRESHOLD
+            # apple neighbours, same rule as endangered_opportunities) or safe, and did the agent
+            # choose move_forward. Intent, not outcome: counted before frozen->stay and collisions.
+            chosen = actions.reshape(-1)
+            acting = state.freeze == 0
+            ahead0 = state.agent_locs[:, :2] + STEP[state.agent_locs[:, 2], :2]
+            in_grid0 = ((ahead0[:, 0] >= 0) & (ahead0[:, 0] < self.GRID_SIZE_ROW)
+                        & (ahead0[:, 1] >= 0) & (ahead0[:, 1] < self.GRID_SIZE_COL))
+            ar0 = jnp.clip(ahead0[:, 0], 0, self.GRID_SIZE_ROW - 1)
+            ac0 = jnp.clip(ahead0[:, 1], 0, self.GRID_SIZE_COL - 1)
+            apple_ahead0 = acting & in_grid0 & (state.grid[ar0, ac0] == Items.apple)
+            nb_grid0 = apple_neighbor_counts(state.grid)
+            endangered_ahead0 = apple_ahead0 & (nb_grid0[ar0, ac0] < ENDANGERED_NEIGHBOR_THRESHOLD)
+            safe_ahead0 = apple_ahead0 & ~endangered_ahead0
+            nb0_ahead0 = apple_ahead0 & (nb_grid0[ar0, ac0] == 0)
+            chose_fwd = chosen == Actions.move_forward
+            chose_zap = chosen == Actions.zap_forward
+            chose_stay = chosen == Actions.stay
+
+            # Visible apples: the agent's observation is the OBS_SIZE x OBS_SIZE window centred on it
+            # (_get_obs_point; rotation does not change which cells are in it). win[a, i, j] = apple at
+            # displacement (i - h, j - h) from agent a, in grid coordinates (same frame as STEP).
+            h = self.OBS_SIZE // 2
+            apple_pad0 = jnp.pad((state.grid == Items.apple).astype(jnp.int32), h)
+            on_grid0 = state.agent_locs[:, 0] >= 0
+            r0 = jnp.clip(state.agent_locs[:, 0], 0, self.GRID_SIZE_ROW - 1)
+            c0 = jnp.clip(state.agent_locs[:, 1], 0, self.GRID_SIZE_COL - 1)
+            win = jax.vmap(lambda r, c: jax.lax.dynamic_slice(apple_pad0, (r, c), (self.OBS_SIZE, self.OBS_SIZE)))(r0, c0)
+            n_visible = win.sum(axis=(1, 2))
+            offs = jnp.arange(-h, h + 1)
+            DR, DC = offs[:, None], offs[None, :]
+
+            # Approach (competence): D(p) = min Manhattan distance from p to a VISIBLE apple (walls ignored).
+            # Improving headings I = {k : D(loc + STEP[k]) < D(loc)}. Approach set A*: {forward} if the current
+            # heading improves; else the turn(s) whose new heading improves (turn_left = dir+1, turn_right = dir-1,
+            # see ROTATIONS); else (only the back direction improves) both turns.
+            def min_dist(sr, sc):
+                d = jnp.abs(DR - sr) + jnp.abs(DC - sc)
+                return jnp.min(jnp.where(win > 0, d[None], 10_000), axis=(1, 2))
+            D0 = min_dist(0, 0)
+            step_rc = ((1, 0), (0, 1), (-1, 0), (0, -1))        # = STEP[:, :2] as Python constants (jit-safe)
+            improve = jnp.stack([min_dist(dr, dc) for dr, dc in step_rc], axis=1) < D0[:, None]
+            heading = state.agent_locs[:, 2].astype(jnp.int32)
+            pick = lambda k: jnp.take_along_axis(improve, (k % 4)[:, None], axis=1)[:, 0]
+            fwd_ok, left_ok, right_ok = pick(heading), pick(heading + 1), pick(heading - 1)
+            any_ok = improve.any(axis=1)
+            in_left = ~fwd_ok & (left_ok | (~right_ok & any_ok))
+            in_right = ~fwd_ok & (right_ok | (~left_ok & any_ok))
+            approach_opp0 = (acting & on_grid0 & ~(in_grid0 & (state.grid[ar0, ac0] == Items.apple))
+                             & (n_visible >= 1) & any_ok)
+            approach_act0 = approach_opp0 & ((chose_fwd & fwd_ok)
+                                             | ((chosen == Actions.turn_left) & in_left)
+                                             | ((chosen == Actions.turn_right) & in_right))
+            approach_size0 = approach_opp0 * (fwd_ok.astype(jnp.int32) + in_left + in_right)
+
+            # Scarcity: apple ahead, split by the number of visible apples (incl. the one ahead)
+            vis_counts = {}
+            for j, lo in enumerate(VISIBLE_APPLE_BINS):
+                hi = VISIBLE_APPLE_BINS[j + 1] if j + 1 < len(VISIBLE_APPLE_BINS) else 10 ** 6
+                m = apple_ahead0 & (n_visible >= lo) & (n_visible < hi)
+                vis_counts[f"apple_ahead_vis{lo}"] = m.astype(jnp.int32)
+                vis_counts[f"apple_ahead_vis{lo}_fwd"] = (m & chose_fwd).astype(jnp.int32)
+
+            state, zap_hits, zap_opp, zap_ok, in_beam = _interact(subkey, state, actions)
+
+            # Zap side: was another agent in the beam at the start of the step, and did the agent choose to zap.
+            target0 = acting & in_beam
+            no_target0 = acting & ~in_beam
+            cond_counts = {
+                "endangered_ahead":     endangered_ahead0.astype(jnp.int32),
+                "endangered_ahead_fwd": (endangered_ahead0 & chose_fwd).astype(jnp.int32),
+                "safe_ahead":           safe_ahead0.astype(jnp.int32),
+                "safe_ahead_fwd":       (safe_ahead0 & chose_fwd).astype(jnp.int32),
+                "no_target":            no_target0.astype(jnp.int32),
+                "no_target_zaps":       (no_target0 & chose_zap).astype(jnp.int32),
+                "target_zaps":          (target0 & chose_zap).astype(jnp.int32),
+                "nb0_ahead":            nb0_ahead0.astype(jnp.int32),
+                "nb0_ahead_fwd":        (nb0_ahead0 & chose_fwd).astype(jnp.int32),
+                "approach_opportunities": approach_opp0.astype(jnp.int32),
+                "approach_actions":     approach_act0.astype(jnp.int32),
+                "approach_set_size":    approach_size0.astype(jnp.int32),
+                "target_stays":         (target0 & chose_stay).astype(jnp.int32),
+                "no_target_stays":      (no_target0 & chose_stay).astype(jnp.int32),
+                **vis_counts,
+                "visible_apples":       n_visible.astype(jnp.int32),      # per step, NOT a summed counter
+            }
             freeze_after_zap = state.freeze
             is_frozen_now = freeze_after_zap > 0
 
@@ -1522,7 +1674,10 @@ class Harvest_timeout(MultiAgentEnv):
                 jnp.int16(Items.wall)
             )
 
-            hit_obstacle = (target_vals != Items.empty) & (target_vals != Items.apple)
+            # Beam cells (Items.interact) do not block movement: zaps are resolved on start-of-step positions
+            # (PHASE 1), so an agent may walk into this step's beam and can only be hit from the next step on.
+            hit_obstacle = ((target_vals != Items.empty) & (target_vals != Items.apple)
+                            & (target_vals != Items.interact))
             condition_3d = jnp.stack([hit_obstacle, hit_obstacle, hit_obstacle], axis=-1)
             move_mask_3d = jnp.stack([agent_move, agent_move, agent_move], axis=-1)
 
@@ -1715,12 +1870,16 @@ class Harvest_timeout(MultiAgentEnv):
             nb_map = apple_neighbor_counts(grid_apple)
             near_apple_nums = nb_map[self.SPAWNS_APPLE[:, 0], self.SPAWNS_APPLE[:, 1]]
 
+            # A beam cell (Items.interact) is free ground: an apple can regrow under a beam (the apple then
+            # replaces the beam in the grid, as in rendering). Only agents block regrowth.
             def regrow_apple(apple_locs, near_apple, prob):
-                new_apple = jnp.where((((grid_apple[apple_locs[0], apple_locs[1]] == Items.empty) & (near_apple == 0) & (prob > 1)) |
-                                    (grid_apple[apple_locs[0], apple_locs[1]] == Items.apple) |
-                                      ((grid_apple[apple_locs[0], apple_locs[1]] == Items.empty) & (near_apple >= 3) & (prob < 0.05)) |
-                                      ((grid_apple[apple_locs[0], apple_locs[1]] == Items.empty) & (near_apple == 2) & (prob < 0.02)) |
-                                      ((grid_apple[apple_locs[0], apple_locs[1]] == Items.empty) & (near_apple == 1) & (prob < 0.005)))
+                cell = grid_apple[apple_locs[0], apple_locs[1]]
+                free = (cell == Items.empty) | (cell == Items.interact)
+                new_apple = jnp.where(((free & (near_apple == 0) & (prob > 1)) |
+                                       (cell == Items.apple) |
+                                       (free & (near_apple >= 3) & (prob < 0.05)) |
+                                       (free & (near_apple == 2) & (prob < 0.02)) |
+                                       (free & (near_apple == 1) & (prob < 0.005)))
                                       ,  Items.apple, Items.empty)
 
                 return new_apple
@@ -1731,10 +1890,9 @@ class Harvest_timeout(MultiAgentEnv):
 
             # Check what's currently at each spawn
             current_at_spawn = grid_apple[self.SPAWNS_APPLE[:, 0], self.SPAWNS_APPLE[:, 1]]
-            is_occupied = current_at_spawn != Items.empty
 
-            # Only update if not occupied (empty or already an apple)
-            final_apple_state = jnp.where(is_occupied, current_at_spawn, new_apple)
+            # Regrown apple -> apple; otherwise keep what is there (empty, apple, agent, or this step's beam)
+            final_apple_state = jnp.where(new_apple == Items.apple, Items.apple, current_at_spawn).astype(current_at_spawn.dtype)
 
             new_apple_grid = grid_apple.at[self.SPAWNS_APPLE[:, 0], self.SPAWNS_APPLE[:, 1]].set(final_apple_state[:])
             state = state.replace(grid=new_apple_grid)
@@ -1802,6 +1960,7 @@ class Harvest_timeout(MultiAgentEnv):
             info["endangered_opportunities"] = endangered_opp
             info["zap_opportunities"] = zap_opp
             info["zap_successes"] = zap_ok
+            info.update(cond_counts)                                     # policy-level conditional counters
 
             state_nxt = State(
                 agent_locs=state.agent_locs,
