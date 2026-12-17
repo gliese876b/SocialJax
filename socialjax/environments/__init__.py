@@ -1,7 +1,7 @@
 from .multi_agent_env import MultiAgentEnv, State
 
 from .common_harvest import Harvest_open, Harvest_timeout
-from .cleanup import Clean_up
+from .cleanup import Clean_up, Cleanup_timeout
 from .territory import Territory_open
 from .pd_arena import PD_Arena
 from .coin_game import CoinGame

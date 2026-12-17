@@ -4,6 +4,7 @@ from socialjax.environments import (
     Harvest_open,
     Harvest_timeout,
     Clean_up,
+    Cleanup_timeout,
     CoopMining,
     CoinGame,
     Mushrooms,
@@ -19,6 +20,7 @@ REGISTERED_ENVS = [
     "harvest_timeout",
     # "harvest_common_closed",
     "clean_up",
+    "cleanup_timeout",
     "coop_mining",
     "territory_open",
     "pd_arena",
@@ -40,6 +42,8 @@ def make(env_id: str, **env_kwargs):
     #     env = Harvest_closed(**env_kwargs)
     elif env_id == "clean_up":
         env = Clean_up(**env_kwargs)
+    elif env_id == "cleanup_timeout":
+        env = Cleanup_timeout(**env_kwargs)
     elif env_id == "coop_mining":
         env = CoopMining(**env_kwargs)
     elif env_id == "territory_open":
