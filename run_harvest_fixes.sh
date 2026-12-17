@@ -14,11 +14,13 @@
 export PYTHONPATH=./socialjax:$PYTHONPATH
 mkdir -p logs
 HOURS_PER_RUN=${HOURS_PER_RUN:-5.5}
+TAG=${TAG:-fixes}   # run tag for log names / run_index (e.g. TAG=obsfix for the 2026-12-11 rerun)
 COMMON=('EVAL_INTERVAL=5')
-IPPO_OVR=('~ENV_KWARGS.intrinsic_motivation')
-IA_OVR=('~ENV_KWARGS.intrinsic_motivation'
-        '+ENV_KWARGS.intrinsic_motivation={im_type:ia,im_alpha:5,im_beta:0.05,im_gamma:0.99,im_lambda:0.9}')
-SVO_OVR=('ENV_KWARGS.intrinsic_motivation.im_w=2.0')
+# The YAML default is plain IPPO since 2026-12-09 (before: an svo block that IPPO/IA removed with '~');
+# the resulting configs are the same as in the 2026-12-04 runs.
+IPPO_OVR=()
+IA_OVR=('+ENV_KWARGS.intrinsic_motivation={im_type:ia,im_alpha:5,im_beta:0.05,im_gamma:0.99,im_lambda:0.9}')
+SVO_OVR=('+ENV_KWARGS.intrinsic_motivation={im_type:svo,im_w:2.0,im_ideal_angle_degrees:45,im_gamma:0.99,im_lambda:0.9}')
 for job in "$@"; do
   algo=${job%%:*}; s=${job##*:}
   if [ -n "$DEADLINE" ]; then
@@ -29,14 +31,14 @@ for job in "$@"; do
   fi
   case $algo in ippo) ovr=("${IPPO_OVR[@]}");; ia) ovr=("${IA_OVR[@]}");; svo) ovr=("${SVO_OVR[@]}");;
                 *) echo "unknown job $job"; continue;; esac
-  log=logs/${algo}_fixes_seed_${s}.log
+  log=logs/${algo}_${TAG}_seed_${s}.log
   dirty=$(git diff --quiet HEAD -- socialjax algorithms && echo clean || echo "UNCOMMITTED changes")
   echo "branch $(git rev-parse --abbrev-ref HEAD) HEAD $(git rev-parse --short HEAD) ($dirty); start $(date -Is)" > $log
   echo "overrides: SEED=$s ${COMMON[*]} ${ovr[*]}" >> $log
   echo "$(date -Is) start $job"
   python -u algorithms/IPPO/ippo_cnn_lstm_harvest_timeout.py SEED=$s "${COMMON[@]}" "${ovr[@]}" >> $log 2>&1 \
-    || echo "$(date -Is) ${algo}_fixes seed $s FAILED"
+    || echo "$(date -Is) ${algo}_${TAG} seed $s FAILED"
   echo "end $(date -Is)" >> $log
   echo "$(date -Is) end $job"
-  echo "$(ls -td wandb/offline-run-* | head -1)  ${algo}_fixes seed=$s" >> logs/run_index.txt
+  echo "$(ls -td wandb/offline-run-* | head -1)  ${algo}_${TAG} seed=$s" >> logs/run_index.txt
 done

@@ -21,17 +21,21 @@
   "default_reward": 0.0
   "reward_multipliers": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
   "jit" : True
-  "intrinsic_motivation":
-    "im_type": "svo"
-    "im_w": 0.02
-    "im_ideal_angle_degrees": 45 
-    "im_gamma": 0.99     
-    "im_lambda": 0.9
+  "zap_beam_width": 1    # cells on each side (3 wide); env default, as used in the harvest__fixes runs
+  "zap_beam_length": 5   # cells ahead; env default, as used in the harvest__fixes runs
+  # Default = plain IPPO (no intrinsic motivation), as in the harvest__fixes runs.
+  # IA and SVO runs add one of these blocks (run_harvest_fixes.sh passes them as Hydra overrides):
   # "intrinsic_motivation":
   #   "im_type": "ia"
   #   "im_alpha": 5
-  #   "im_beta": 0.05 
-  #   "im_gamma": 0.99     
+  #   "im_beta": 0.05
+  #   "im_gamma": 0.99
+  #   "im_lambda": 0.9
+  # "intrinsic_motivation":
+  #   "im_type": "svo"
+  #   "im_w": 2.0
+  #   "im_ideal_angle_degrees": 45
+  #   "im_gamma": 0.99
   #   "im_lambda": 0.9
 
 "ANNEAL_LR": TRUE
@@ -44,7 +48,7 @@
 "PARAMETER_SHARING": False
 
 # Evaluation settings
-"EVAL_INTERVAL": 2    # Evaluate every N iterations
+"EVAL_INTERVAL": 5    # Evaluate every N iterations
 "EVAL_EPISODES": 5     # Number of episodes per evaluation
 "EVAL_GREEDY": False
 

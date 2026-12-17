@@ -1211,7 +1211,7 @@ class Harvest_timeout(MultiAgentEnv):
             # one-hot (now includes the Items.empty channel)
             grids = jax.nn.one_hot(
                 grids,
-                num_agents + len(Items) - 1,
+                num_agents + len(Items),  # ids 0..num_agents+len(Items)-1 (was -1: last agent fell outside)
                 dtype=jnp.int8
             )
 
