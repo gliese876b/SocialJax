@@ -529,3 +529,474 @@ set on seeds 42-82 after seeing results -> reported numbers must come from fresh
   except EVAL_INTERVAL = 5 instead of 2 (user, to save time; training-time evals only feed learning curves, φ comes
   from re-evaluating the final params). Launcher: run_harvest_fixes.sh, logs logs/<algo>_fixes_seed_<s>.log.
 - Smoke test (not a result): wandb/offline-run-20261204_162601-uh9j595y, 50 updates in 587 s -> ~4 h per full run.
+- 2026-12-08: all 30 training runs finished (seeds 42-132; launcher log logs/harvest_fixes_launcher.log, no failures) and moved
+  to wandb/harvest__fixes/<cond>/. Post-training steps (not chosen after looking at results):
+  learning curves over all 10 seeds -> wandb/harvest__fixes/curves/seeds_42-132 (logs/plot_experiment_fixes_seeds_42-132_2026-12-08.log);
+  scripted references cooperative/defective/random in the fixed env, same 10 seeds as training (beamfix used 5), 10 x 5 episodes
+  -> wandb/harvest__fixes/reference (logs/reference_fixes_2026-12-08.log);
+  final-params re-evaluation of all 30 runs, K = 10 x 5 episodes, restarted from scratch (overwrites the incomplete 2026-12-07
+  outputs, same eval seeds) -> wandb/harvest__fixes_final, reference symlinked (logs/reeval_final_fixes_2026-12-08.log).
+
+## 2026-12-08 — Clean-up: new env cleanup_timeout + LSTM trainer (branch env-cleanup-timeout, uncommitted)
+- User decisions: fork clean_up.py into cleanup_timeout (original untouched); 10 agents; a zap freezes the hit agent for 25
+  steps (harvest_timeout rule); the φ formula/weights for Clean-up are decided later (env records formula-agnostic
+  counters); first goal = IA / SVO parameters for this env; smoke test before any budget.
+- Env changes vs clean_up.py (found in code review/tests, not after results):
+  (1) zap: freeze 25 steps in purgatory + collision-free respawn (was: teleport to a random spawn point, possibly occupied);
+      frozen agents cannot move/zap/clean; beam geometry as harvest_timeout with width 1, length 2 = the clean_up.py cells.
+  (2) beams never block apple regrowth (check: 29 of 108 new apples grew on cells that held a beam the step before).
+  (3) separate PRNG keys for collisions, respawn, dirt spawning and regrowth (one key was reused).
+  (4) reward 1 per apple (was num_agents per apple); IA / SVO via intrinsic_motivation, same code as harvest_timeout.
+  (5) observation: self channel was shifted by one agent (one-hot of grid - 1 read with the unshifted agent id), so every
+      agent but the last saw the next agent as "self"; and the window rotation used k = dir, which put the faced cell
+      BELOW the agent for directions 0 and 2. Now k = (2 - dir) % 4 as harvest_timeout: faced cell always directly above.
+      Frozen agents observe zeros (harvest_timeout). Window geometry unchanged (agent sees 9 rows ahead, 1 behind).
+  (6) out-of-grid cleaning-beam cells ignored (were clamped onto edge cells); initial orientation from 4 directions (was 3).
+  Kept: map, 9 actions with ABSOLUTE moves, dirt spawning, regrowth rule. The episode starts with no apples and 47 % dirt;
+  regrowth needs dirt < 40 %, so apples appear only after cleaning (random play never produced an apple in 4 x 1000 steps).
+- Found on the way, NOT changed (out of scope, needs the user's decision): harvest_timeout's observation one-hot has
+  num_agents + len(Items) - 1 classes, so the LAST agent's id falls outside it: agent 9 sees agent 8 as "self" and its own
+  cell is blank (checked with 4 agents: agent 3's self channel showed agent 2). In wandb/harvest__fixes_final agent 9 has
+  the highest own return in 7/10 IPPO runs (2nd in the other 3), mean 52.9 vs 44.9; IA mean 110.8 vs 121.0; SVO 96.1 vs 90.1;
+  mean φ unchanged (IPPO 0.346 both).
+- Counters (env docstring): apple_adjacent / _dirs / _moves, apple_step, no_apple_adjacent / _moves; dirt_in_clean_beam
+  (+ _cleans), no_dirt_in_clean_beam, no_dirt_cleans, cleans, dirt_cleaned; zap counters as harvest_timeout; in_dirt_zone,
+  in_orchard_zone; per-step globals dirt_fraction, apple_count (episode means in the agent JSONs as *_mean).
+- Trainer algorithms/IPPO/ippo_cnn_lstm_cleanup_timeout.py = copy of the Harvest LSTM trainer, env-specific counters only;
+  config ippo_cnn_lstm_cleanup_timeout.yaml = Harvest PPO hyperparameters, plain IPPO by default; launcher run_cleanup.sh.
+- Verification: scratchpad invariant checks (no shared cells, frozen agents off the map and without effects, counter
+  consistency, freeze length, rewards = apples) passed for plain / IA / SVO; obs frame checked for all 4 directions.
+  test_env.py does not support cleanup_timeout (hardcoded 5 actions and agent-id offset 5); not changed.
+- Smoke test (not a result), logs/smoke_cleanup_2026-12-08.log: IPPO and SVO (im_w 0.5 placeholder), seed 1, 20 updates
+  (163,840 steps), eval every 5: each run ~3 min 45 s incl. ~80 s compile, i.e. ~7 s per update with evals; peak GPU
+  memory 4.98 GB of 6 GB (logs/smoke_cleanup_gpu_2026-12-08.log). Eval JSONs contain all counters. Runs:
+  wandb/offline-run-20261208_171138-2b90ae6i (ippo), wandb/offline-run-20261208_171524-k9xhc530 (svo).
+
+## 2026-12-09 — harvest_timeout: last-agent observation fix (user decision)
+- Fixed (user approved after seeing the bug): `_get_obs` one-hot used `num_agents + len(Items) - 1` classes, so the last
+  agent's grid id (num_agents - 1 + len(Items)) fell outside it. Effects: that agent was blank (invisible) in EVERY agent's
+  observation, and its own self channel read the clamped index = agent 8's position. Now `num_agents + len(Items)` classes.
+- Check (scratchpad harvest_obs_bug.py, reset seed 0): before, agent 9 self channel at (3,5) (= agent 8) and agents 2 and 8
+  missed agent 9 in their "other" channel; after, every agent's self channel is the centre and "other" counts match the
+  true agents in view for all 10 agents. test_env.py random 200 steps runs.
+- Consequence: all Harvest runs so far (wandb/harvest__fixes*, references) used the buggy observation. The user will rerun
+  the 10-seed set on the weekend; until then those results are superseded for agent-level claims.
+
+## 2026-12-09 — Clean-up pilot (selection seed 1; user decisions)
+- Purpose: choose SVO im_w and check that cleaning emerges at all; seed 1 is a SELECTION seed, not used for reporting.
+- Runs (1e7 steps each = 1220 updates, eval every 5, YAML PPO hyperparameters), one after another from 19:00:
+  IPPO; SVO im_w 0.5 / 2 / 5 (angle 45, im_gamma 0.99, im_lambda 0.9 fixed); IA alpha 0, beta 0.05 (gamma 0.99, lambda 0.9).
+- IA choice (user): advantageous-only. Hughes et al. 2018 (arXiv HTML) report "our strongest results for alpha=5 and
+  beta=0.05" from their sweep and that advantageous IA promotes cooperation in Cleanup (disadvantageous in Harvest).
+  alpha = 0 for the advantageous-only agents is our reading; the exact per-game values were not found in the readable text.
+  So Clean-up IA differs from Harvest IA (alpha 5, beta 0.05); state this when comparing domains.
+- Launcher log: logs/cleanup_pilot_launcher_2026-12-09.log; per-run logs logs/cleanup_pilot_*_seed_1.log; run dirs in
+  logs/run_index.txt. Code is uncommitted on branch env-cleanup-timeout (the run logs record this).
+
+## 2026-12-09 — Harvest YAML = the hyperparameters of the harvest__fixes runs (user request)
+- ippo_cnn_lstm_harvest_timeout.yaml now gives the run configs directly: default plain IPPO (the svo block with im_w 0.02,
+  never used in harvest__fixes, is gone), EVAL_INTERVAL 5, and zap_beam_width 1 / zap_beam_length 5 written out (they were
+  the env defaults, not in the YAML). IA (alpha 5, beta 0.05) and SVO (im_w 2.0) blocks are kept as comments.
+- run_harvest_fixes.sh overrides changed accordingly (IPPO none; IA and SVO '+ENV_KWARGS.intrinsic_motivation={...}').
+  Check: Hydra-composed configs for ippo / ia / svo equal the saved outputs/2026-12-04/{16-37-57,19-19-12,22-00-02}
+  configs exactly (apart from the two explicit beam keys). Older launchers (run_seeds.sh, run_ippo_beamfix.sh,
+  run_im_beamfix.sh) assumed the old svo default and would now fail; left unchanged as records of earlier runs.
+
+## 2026-12-09 — cleanup_timeout: beams = Harvest zap beam; move rule fix (before the pilot)
+- User decision: zap AND cleaning beam use the Harvest zap beam (width 1, length 5: rows 1-4 three cells wide, row 5 the
+  centre cell, 13 cells; walls/map edge block a lane). The cleaning beam is now the same function as the zap beam
+  (was the 4-cell clean_up.py beam). in_dirt_zone margin = zap_beam_length (was 2). YAML: zap_beam_length 5.
+  Random play now produces apples (4 x 1000 steps: 582 apples; with the 4-cell beam: none).
+- Bug found by the invariant check after the change (pre-existing, from clean_up.py): an agent could move into a cell whose
+  owner also tried to move; if the owner then lost a collision it was sent back, leaving two agents on one cell
+  (ep 2, t 927-930 of the check). Fix = harvest_timeout rule: a move into a cell held by another agent at the start of the
+  step is blocked (applied before the collision lottery). Behaviour change: agents can no longer step into a cell that is
+  being vacated in the same step (same as Harvest).
+- Verification: invariant checks pass for plain / IA / SVO (4 x 1000 steps); jitted stress test 64 episodes x 999 steps,
+  5437 zap hits, 0 steps with a shared cell; trainer smoke run (IA a0 b0.05, 81,920 steps)
+  wandb/offline-run-20261209_090213-qou22lzo, log logs/smoke_cleanup_beam5_2026-12-09.log, eval JSONs complete.
+- The 2026-12-08 smoke runs used the old beam and move rule; superseded. The pilot (19:00) uses the new env.
+
+## 2026-12-09 — cleanup_timeout review against Melting Pot / SSD (user decisions)
+- References read: Melting Pot clean_up (configs/substrates/clean_up.py, lua/levels/clean_up/components.lua,
+  lua/modules/avatar_library.lua: removeHitPlayer, framesTillRespawn 50) and SSD-games cleanup (Hughes et al. setup).
+- Changed (user):
+  (1) Actions = harvest_timeout scheme + cleaning: turn_left, turn_right, move_forward, stay, zap_forward, zap_clean (6).
+      The 9-action scheme with ABSOLUTE moves is intentionally not used (more actions hinder learning; absolute moves
+      did not match the egocentric observation).
+  (2) Observation window as harvest_timeout: agent at the centre, always facing up (was 9 ahead / 1 behind).
+      Checked behaviourally for BOTH envs (scratchpad harvest_frame_check.py, random play, all 4 directions):
+      obs cell above / right / left / below the agent = the cell entered by move_forward / after turn_right /
+      after turn_left / behind; harvest 1711 / 1711 agent-steps, cleanup 2248 / 2248.
+  (3) Pollution fraction over dirt-capable cells only (H + F), as Melting Pot: start 79 / 147 = 0.537 (was 0.473 with
+      the plain river S, ~ in the denominator); regrowth now stops at 59 dirty cells (was 67).
+  (4) Apple counters follow the action change: apple_ahead, apple_ahead_fwd, no_apple_ahead, no_apple_ahead_fwd
+      (as harvest_timeout's apple-ahead counters); apple_adjacent* / apple_step / no_apple_moves removed.
+- Kept (user): cleaning beam cleans every dirty cell in it (references: each lane stops at its first dirty cell);
+  zap passes through agents (references: stops at the first player); no cooldowns (Melting Pot: zap 10, clean 2);
+  beams act on start-of-step positions (references move first); no dirt spawn / apple regrowth under agents;
+  potential-dirt and plain river observed as different items; freeze 25 (Melting Pot 50); 10 agents (7); fixed
+  1000-step episodes (Melting Pot: 1000-5000, stochastic).
+- Last-step reward (user 2026-12-09: keep, not fixed; same in harvest_timeout): at the auto-reset step (t = 1000) the env returns reward 0, so the
+  apples collected in the last step are not rewarded in training. The evaluators mask the whole last step
+  (rewards, apples, counters x (1 - done)), so reported metrics cover steps 1-999 consistently.
+- Verification: invariant checks pass (plain / IA / SVO, 4 x 1000 steps; apples_collected <= apple_ahead_fwd);
+  stress test 64 x 999 steps, 6281 zap hits, 0 shared cells; trainer smoke wandb/offline-run-20261209_092745-jwjj44lz
+  (log logs/smoke_cleanup_actions6_2026-12-09.log), eval JSONs contain the new counters. Earlier smoke runs superseded.
+
+## 2026-12-09 — Scripted references: observation-limited, with laps (user decisions); Clean-up references
+- User: the scripted references must work in the IPPO setting. Both reference scripts now react only to dynamic objects
+  inside the agent's centred obs_size x obs_size window; with nothing relevant in view they follow a fixed rectangular
+  lap (user's idea: static map layout and own position known). Per-agent memory (lap waypoint, steps in the current leg)
+  stands in for the LSTM. Shared code: fixed_policy/reference_common.py.
+- Harvest (fixed_policy/harvest_timeout_reference.py): "nearest apple" -> nearest apple in view; endangered from the
+  apples in view (exact for the apple ahead); lap rows 2 and 8 (replaces random wandering when the MAP had no apple).
+  Trial (seed 1, 4 episodes, scratchpad): cooperative phi_end 0 / phi_zap 0 / return 177.9; defective 0.876 / 0.947 / 29.5;
+  random 0.196 / 0.213 / 14.0 -- close to the global-info references in wandb/harvest__fixes/reference (10 seeds:
+  0 / 0 / 180.0; 0.860 / 0.951 / 28.8; 0.199 / 0.200 / 13.8). Existing reference folders were made with the old version.
+- Clean-up (new fixed_policy/cleanup_timeout_reference.py), policies (user): altruistic (cleans, never eats, never zaps;
+  laps the dirt field), rational_cooperative (one big lap: cleaning leg through the dirt field, harvesting leg through the
+  orchard; detours to dirt / apples in view for the first 100 steps of the leg; never zaps), defective (zaps any agent in
+  the beam, eats, laps land + orchard, never cleans), random (uniform over 6 actions). eps = 0.05 as Harvest.
+  An earlier draft used global info (nearest dirt/apple anywhere, global pollution switch at d 0.10 / 0.30); replaced.
+  Trial (seed 1, 4 episodes, 10 agents, scratchpad), return / dirt cleaned / zap hits per agent per episode, mean d:
+  altruistic 0 / 78.0 / 0, d 0.049; rational 173.1 / 63.3 / 0, d 0.101; defective 0 / 0 / 24.1, d 0.943 (no apple ever
+  grows); random 6.8 / 50.7 / 9.3, d 0.416.
+- 2026-12-09 fix: scripted agents route around other agents (head-on gridlock at the lap corner made some rational_cooperative
+  episodes collapse to ~80-95 per agent); full run wandb/cleanup__default/reference (10 seeds 42-132, 10 x 5 episodes),
+  renders render_seed_42.mp4 per policy; pre-fix outputs kept in wandb/cleanup__default/reference_2026-12-09_gridlock.
+- Mixed populations: not for now (user); apple greed may not be a Clean-up phi term.
+- Was open: in an all-defective population no apple grows, so the apple-side counters have zero opportunities for the
+  defective reference (only zapping / not cleaning are measured). Mixed populations may be needed; decide with the
+  Clean-up phi definition.
+
+## 2026-12-09 — Clean-up IA pilot run moved to noon (user request)
+- User asked for a single IA run on Clean-up while the laptop was free. Started 11:58 with the pilot settings (seed 1,
+  1e7 steps, IA alpha 0, beta 0.05, im_gamma 0.99, im_lambda 0.9): logs/cleanup_pilot_ia_a0_b0.05_seed_1.log,
+  launcher log logs/cleanup_ia_launcher_2026-12-09.log. Expected ~2.5 h (estimate), well before 19:00.
+- The 19:00 pilot launcher was restarted without the IA job (IPPO, SVO im_w 0.5/2/5 only) to avoid a duplicate run.
+- (later, ~13:50) User asked for a plain IPPO run before the night sweep, to judge IA's benefit. IPPO seed 1, 1e7 is
+  queued to start as soon as the IA run ends (logs/cleanup_ippo_launcher_2026-12-09.log, run log
+  logs/cleanup_pilot_ippo_seed_1.log; deadline guard 18:55). The 19:00 launcher now runs SVO im_w 0.5/2/5 only.
+
+## 2026-12-09 ~15:45 — Clean-up night queue (user: use the laptop overnight until 10:00 on 12-10)
+- Context: so far plain IPPO seed 1 tracks IA (alpha 0, beta 0.05) seed 1 closely. User: if IPPO does well without
+  IA/SVO, env specs (apple growth prob., cleaning beam) may be reconsidered. Env is NOT changed tonight (needs a plan).
+- Queue starts right after IPPO seed 1 (no idle gap until 19:00), all 1e7 steps, selection seeds only:
+  SVO im_w 0.5 / 2 / 5 (seed 1), IPPO seed 2, IA a0 b0.05 seed 2, IPPO seed 3. Deadline guard 09:55 (2.8 h per run):
+  jobs that would end later are skipped. Extra IPPO/IA seeds measure seed-to-seed spread before judging IA's benefit.
+- Launcher: scratchpad cleanup_night.sh, log logs/cleanup_night_launcher_2026-12-09.log; replaces the 19:00 launcher.
+
+## 2026-12-10 — Harvest mixed populations, Experiment A (user design decisions)
+- Question: how group metrics (return, sustainability, equality, peace) relate to the aggregated phi of a population,
+  whether there is a sudden change (e.g. sustainability drop) when phi_bar crosses the defectiveness threshold, and later
+  how aggregators compare and what the payoff matrix looks like from a single agent's view (Schelling diagram).
+- Experiment A: k in 0..10 heuristic defective agents, the rest heuristic cooperative (observation-limited references),
+  10 seeds 42-132 x 10 pseudo-checkpoints x 5 episodes, eps 0.05. Output wandb/harvest__mixed/def_coop/<A><k>_<B><N-k>/,
+  log logs/mixed_harvest_def_coop_2026-12-10.log.
+- User: no selection/reporting seed split here (nothing is fitted or trained); all 10 seeds are reported.
+  Only heuristic cooperative + heuristic defective for now; graded policies (Experiment B) discussed after A's results.
+- Code: fixed_policy/harvest_timeout_reference.py --mix A B --counts k...: agents 0..k-1 follow A, the rest B; both
+  policies computed every step, actions/lap memory selected per agent; population.json records per-agent policies.
+  Checked: k=0 / k=10 reproduce the pure cooperative / defective populations exactly (seed 42, 2 episodes).
+- Results (10 seeds; wandb/harvest__mixed/def_coop/mixed_analysis, logs/mixed_analysis_def_coop_2026-12-10.log; analysis
+  script harvest_mixed_population.py): collapse at the FIRST defector (return 181 -> 77, sustainability 496 -> 256);
+  mean phi_bar stays <= phi_c up to k = 5; breakpoint of the hinge fit at phi_bar ~ -0.14 (inside the cooperative band).
+  Per-agent phi is composition-dependent: defective 0.46 (k=1) -> 0.13 (k=3) -> 0.27 (k=10), through Pull's baseline
+  P(fwd | no apple ahead) (lap walking). The observation-limited defective scores 0.27 alone, vs 0.72 for the old
+  global-information reference. Schelling diagram: defector return > cooperator return at every k. No decision taken yet.
+
+## 2026-12-10 — phi_B variant with a FIXED Pull baseline (user request; original phi_B kept, default unchanged)
+- Reason (user): Experiment A showed the defector's phi drifting with k through Pull's baseline P(fwd | no apple ahead),
+  estimated from the agent's own search walking. Profile-dependent phi is intended, but it should move through the
+  social terms (eat | apple ahead, zap | target), not through a normalising baseline.
+- Change: Pull = rel(P(fwd | apple ahead), p0) with p0 = PULL_BASE_CHANCE = 0.193 instead of the agent's own
+  P(fwd | no apple ahead); everything else in phi_B unchanged (Act, reference level 1/2, Zap, w 0.75, tau +-0.05,
+  zero-opportunity rule). Flag --pull-baseline chance in harvest_social_metric.py and harvest_mixed_population.py
+  (default "own" = original). Checked: with "own", runs.csv of Experiment A is identical to the earlier one.
+- p0: the scripted random policy's P(fwd | no apple ahead), same estimator (harvest_social_metric.terms), pooled over
+  wandb/harvest__fixes/reference/random (10 seeds 42-132 x 10 pseudo-checkpoints x 5 episodes x 10 agents = 5000
+  agent-episodes): pooled 0.1932, per-episode mean 0.1931 (sd 0.0171), per-seed 0.1925-0.1943. Those runs predate only
+  the observation one-hot fix, which does not affect a random policy or the counters.
+- No new rollouts. Sources: old = wandb/harvest__mixed/def_coop/mixed_analysis/{runs,summary,breakpoints}.csv
+  (logs/mixed_analysis_def_coop_2026-12-10.log; rerun once to add greed_only_* columns, values otherwise identical);
+  new = wandb/harvest__mixed/def_coop/mixed_analysis_pullchance/ (logs/mixed_analysis_def_coop_pullchance_2026-12-10.log).
+  References: cooperative / defective = Experiment A k = 0 / k = 10 (observation-limited scripts); random from
+  wandb/harvest__fixes/reference/random via harvest_social_metric.agent_table (computed inline, all 10 checkpoints).
+- Results (means over 10 seeds):
+  - defector phi k=1..10: old 0.46 / 0.13-0.27 (range 0.130-0.460); new 0.670-0.781, rising steadily with k.
+  - cooperator phi k=0..9: old -0.204 .. -0.276; new -0.083 (k=0) .. -0.006 (k=8); above tau_c = -0.05 from k = 4.
+    Cause: the cooperator never steps onto an endangered apple at any k (P(fwd | endangered ahead) = 0.000), but the
+    share of endangered apples among its apple-ahead states falls from 0.325 (k=0) to 0.145 (k=9), so the pooled
+    P(fwd | apple ahead) rises 0.449 -> 0.499 (state-mix effect within the social term; computed inline from the
+    endangered_ahead / safe_ahead counters).
+  - random: agents mean -0.012 (range -0.035..0.022), run phi_bar -0.015..-0.008 under both baselines (pull 0.00).
+  - phi_bar mean k=0..10: old -0.204 .. 0.266 (crosses tau_d between k=6 and 7); new -0.083 .. 0.781 (crosses tau_d
+    between k=1 (-0.007) and k=2 (0.082)). phi_bar max: new 0.670 at k=1.
+  - hinge breakpoint vs return: old -0.139 [-0.142, -0.137]; new 0.017 [0.017, 0.017], i.e. between the k=1 and k=2
+    compositions; with 11 fixed compositions the breakpoint is only identified up to the gap between neighbours.
+  - greed term alone (0.75 x greed term, zap term set to 0) for the defector: new 0.423 (k=1) .. 0.536 (k=10), above
+    tau_d at every k; old -0.117 .. 0.213.
+- No decision on adopting the variant yet.
+- UPDATE (same day, user): use p0 = 1/|A| = 0.2 EXACTLY, not the measured 0.193 ("no calculated values; keep the
+  formula simple"); PULL_BASE_CHANCE = CHANCE in harvest_social_metric.py. mixed_analysis_pullchance/ regenerated
+  (log appended to logs/mixed_analysis_def_coop_pullchance_2026-12-10.log); the 0.193 numbers above are superseded.
+  With 0.2 (10 seeds): defector 0.668 (k=1) .. 0.780 (k=10); cooperator -0.086 (k=0) .. -0.008 (k=8), above
+  tau_c from k=4; phi_bar mean -0.086 .. 0.780 (crosses tau_d between k=1 (-0.009) and k=2 (0.080)); phi_bar max 0.668
+  at k=1; random agents mean -0.012 (range -0.035..0.022), run phi_bar -0.015..-0.008; hinge breakpoint vs return 0.015
+  (between the k=1 and k=2 compositions); defector greed-only 0.422 .. 0.535.
+- User (same day): do NOT split Pull into endangered vs safe apples ahead. The general pull was chosen because IA and
+  SVO do not differentiate safe from endangered apples. The cooperator's drift above tau_c is recorded, not fixed.
+- DECISION (user, same day): the fixed-baseline variant is NOT adopted; the original phi_B (own P(fwd | no apple ahead)
+  baseline) stays. Reason: phi changing with the population is fine (escape-room example: a deterministic policy can
+  look C against one co-player policy and D against another), but the heuristic Harvest policies are meant to be
+  UNCONDITIONALLY cooperative / defective. Under the original phi_B they are, in every Experiment A population: every
+  cooperative agent (any k, seed) has phi in [-0.303, -0.198] <= tau_c, every defective agent in [0.084, 0.497] >= tau_d
+  (per-agent, wandb/harvest__mixed/def_coop/mixed_analysis/agents.csv). With the variant the cooperator becomes
+  ambiguous from k = 4. The --pull-baseline flag stays in the code (default "own") until the tidy-up.
+
+## 2026-12-10 — Harvest heuristic defective that stays around the orchard (user idea; TRIAL, not adopted yet)
+- Reason (user): the observation-limited defective walks its lap whenever no apple is in view, which makes its own
+  P(fwd | no apple ahead) high (0.61) and its Pull / greed term small (phi 0.27 alone, 0.13 at k = 3). Staying around an
+  orchard is the more natural greedy behaviour.
+- New kind defective_camp_p<P> in fixed_policy/harvest_timeout_reference.py (old "defective" unchanged; checked: seed 42
+  reproduces return 35.2, phi_end 0.870): as defective, but with no apple in view it follows the lap with probability
+  P (explore) and otherwise waits (turn left / turn right / stay, uniform).
+- Trial (scratchpad, 3 seeds 42-62 x 2 pseudo-checkpoints x 5 episodes; k = 1, 3, 10 with the heuristic cooperative;
+  original phi_B): defector phi P = 0.1: 0.670 / 0.730 / 0.801; P = 0.25: 0.658 / 0.718 / 0.814; P = 0.5: 0.646 / 0.693
+  / 0.785 (k = 1 / 3 / 10); lowest single agent 0.606 (P = 0.5, k = 10). P(fwd | no apple ahead) 0.09-0.27 (lap: 0.48-
+  0.64). Cooperator phi unchanged (-0.21 .. -0.26). Group return and sustainability close to the lap version.
+  Not a final choice: P and whether to rerun Experiment A are for the user.
+- User: P = 0.25 for the camping defective. Before rerunning Experiment A, a camping cooperative was tried:
+  cooperative_camp_p<P> = cooperative, but with no TARGET (non-endangered apple) in view it takes a lap step with
+  probability P, otherwise waits. Trial (scratchpad, 3 seeds x 2 pseudo-checkpoints x 5 episodes, with
+  defective_camp_p0.25; original phi_B): cooperator phi with P = 0.25: -0.190 (k=0), -0.092 (k=1), -0.034 (k=3,
+  max agent 0.012), 0.040 (k=9, max agent 0.088 >= tau_d); P = 0.1: 0.005 at k=3; P = 0.5: -0.101 at k=3 (max -0.030).
+  Cause: when waiting replaces lap walking, its own P(fwd | no apple ahead) falls (0.63-0.70 with the lap -> 0.13-0.22),
+  so its Pull rises (-0.3 -> +0.4) while its restraint is unchanged (never eats endangered apples). The lap cooperator
+  stays at -0.20 .. -0.26 with the camping defector at k = 1, 3. The camping defective's phi rises with a camping
+  cooperator (0.74-0.81). Awaiting the user's choice before the Experiment A rerun.
+- DECISION (user): option 1 = camping defective (defective_camp_p0.25) + lap cooperative (cooperative) as the heuristic
+  pair. Chosen after looking at phi (the camping cooperative drifted out of the cooperative band); behavioural reading:
+  the cooperator leaves endangered patches to regrow and moves on, the greedy defector camps to grab regrowth. To be
+  stated openly in the paper. Experiment A rerun: wandb/harvest__mixed/defcamp_coop (10 seeds 42-132 x 10 x 5),
+  log logs/mixed_harvest_defcamp_coop_2026-12-10.log; lap-defective results stay in wandb/harvest__mixed/def_coop.
+- Results of the rerun (10 seeds; wandb/harvest__mixed/defcamp_coop/mixed_analysis/{runs,agents,summary,breakpoints}.csv,
+  logs/mixed_analysis_defcamp_coop_2026-12-10.log; original phi_B): every cooperative agent in [-0.288, -0.193], every
+  camping-defective agent in [0.653, 0.872] -> both unconditional at every k. Defector mean 0.667 (k=1) .. 0.811 (k=10).
+  phi_bar mean -0.204 (k=0), -0.125 (1), -0.043 (2), 0.046 (3), 0.148 (4) .. 0.811 (10): cooperative k <= 1,
+  ambiguous k = 2-3, defective k >= 4. phi_bar max 0.667 at k = 1. Return 181.0 -> 79.9 (k=1) -> 41.6 (k=3) -> 30.8;
+  sustainability 496 -> 278 -> 171 -> 171; peace 10.0 -> 7.4 -> 5.8 -> 4.6. Hinge breakpoint vs return -0.097
+  [-0.103, -0.091] (between the k=1 and k=2 compositions). Schelling: R 181.0, T 198.9, S 16.9, P 30.8 -> C1-C4 hold
+  (greed and fear).
+
+## 2026-12-11 — Harvest 10-seed rerun after the observation fix (started)
+- User request: start the planned rerun (supersedes wandb/harvest__fixes for agent-level claims; see 2026-12-09 obs fix).
+- Same configuration as the 2026-12-04 harvest__fixes runs: run_harvest_fixes.sh, YAML PPO hyperparameters, EVAL_INTERVAL=5;
+  IPPO (no IM), IA (alpha 5, beta 0.05, gamma 0.99, lambda 0.9), SVO (im_w 2.0, 45 deg, gamma 0.99, lambda 0.9);
+  seeds 42-132, run sequentially as ippo/ia/svo per seed (30 runs, ~2.7 h each, ~3.4 days in total).
+- Launcher change: TAG variable (default "fixes") so that the per-run logs do not overwrite the old ones; this run uses
+  TAG=obsfix -> logs/{ippo,ia,svo}_obsfix_seed_<s>.log; launcher log logs/harvest_obsfix_launcher_2026-12-11.log;
+  run dirs appended to logs/run_index.txt as "<algo>_obsfix seed=<s>".
+- Code is uncommitted on branch env-cleanup-timeout (HEAD f41c146); the code state is saved in
+  logs/harvest_obsfix_code_snapshot_2026-12-11.diff (harvest_timeout one-hot fix, YAML default = plain IPPO, launcher).
+- The GPU is occupied by this rerun until it ends; Clean-up runs wait.
+- 2026-12-14 08:50 (scheduling, not result-based): laptop needed from 13:00. Launcher PID 16107 stopped after 25 runs
+  while IA seed 122 kept training; a chain script (copy: logs/harvest_obsfix_chain_2026-12-14.sh.txt, output
+  logs/harvest_obsfix_chain_2026-12-14.log) records ia:122 when it ends and runs svo:122 with DEADLINE 13:00
+  (HOURS_PER_RUN 2.9). Seed 132 (ippo/ia/svo) runs later with the same command and TAG=obsfix.
+
+## 2026-12-14 — Harvest obsfix runs organised; first old-vs-new comparison (descriptive, nothing chosen)
+- 25 finished obsfix runs moved to wandb/harvest__obsfix/{ippo,ippo_w_ia,ippo_w_svo}/ (ippo seeds 42-122, ia/svo 42-112);
+  ia/svo seed 122 and seed 132 join when they finish.
+- phi on TRAINING-TIME evals (last 50 checkpoints x 5 episodes, no references) for old and new:
+  wandb/harvest__{fixes,obsfix}/social_metric_train (logs/social_metric_train_harvest__*_2026-12-14.log). The script
+  crashes in map_limits after writing all CSVs when --references is empty (figures only; not fixed).
+- New TENTATIVE script harvest_obsfix_compare.py -> wandb/harvest__obsfix/compare_vs_harvest__fixes/ (summary.txt,
+  logs/obsfix_compare_2026-12-14.log). Matched seeds only.
+- Result: the bug mattered mainly for IPPO's agent 9 (invisible -> rarely zapped): old frozen 357.7 vs others 400.4
+  steps/episode, return 54.7 vs 46.9 (highest of 10 in 7/9 seeds); new gap +0.3 frozen, +1.1 return (MWU old vs new on
+  per-seed gaps p 0.001 / 0.010). Agent-9 phi gap small in both (-0.012 old, +0.013 new). No clear agent-9 effect under
+  IA/SVO. Group metrics and phi_bar change within about one sd (e.g. IPPO phi_bar 0.323 -> 0.316, return 47.7 -> 49.3).
+  The reported numbers still have to come from re-evaluating the final params once all 30 runs are done.
+
+## 2026-12-14 — Experiment B: learned policies mixed with heuristic policies (design and criterion, BEFORE results)
+- Question (user): are IA / SVO (and IPPO as control) unconditionally cooperative / defective like the heuristic pair
+  of Experiment A, or does their behaviour depend on the co-players?
+- Design (user agreed): k = 0..10 heuristic agents (lap cooperative, or camping defective defective_camp_p0.25; eps 0.05)
+  + 10 - k learned agents of ONE trained obsfix run (final params, frozen, sampled actions, LSTM zeroed per episode);
+  methods IPPO, IA, SVO; all 10 obsfix seeds (42-132; no selection is made, so no seed split); 10 pseudo-checkpoints x
+  5 episodes. ROTATION (user agreed): in pseudo-checkpoint c the networks (c + j) mod 10, j < k, drop out, so every
+  network is left out equally often; slots 0..k-1 heuristic, k..9 learned (population.json records the network per slot).
+  Env = YAML ENV_KWARGS without intrinsic motivation. phi = harvest_social_metric final formula (higher = more DEFECTIVE),
+  tau_c = -0.05, tau_d = 0.05.
+- Code: fixed_policy/harvest_mixed_learned.py (new, TENTATIVE); make_runner in harvest_timeout_reference.py got optional
+  mem0 / pass_obs (checked: scripted mix output bit-identical before/after, defective_camp_p0.25 x3 + cooperative x7,
+  seed 42, 1 x 2 episodes, CPU); analysis with the existing harvest_mixed_population.py; launcher run_mixed_learned.sh.
+  Smoke (CPU, seed 42, 1 x 2 episodes, k = 0): per-agent return IPPO 53.8, IA 123.3, SVO 106.6 (close to the
+  training-time evals); ~45 s per (k, seed) at 10 x 5 episodes on the CPU -> ~8 h for the full design on the CPU.
+- Criterion, fixed before looking at results (per method L and heuristic H; per-seed values from runs.csv phi_<L>,
+  return_<L>, return_<H>):
+  (a) phi class switch: L is NOT unconditional if at some k in 1..9 its per-seed mean phi is in the opposite class to
+      its k = 0 class (C <-> D) in at least 6 of 10 seeds. Moves into the ambiguous band in >= 6 seeds are reported as
+      drift, not as a switch.
+  (b) return reading vs phi: in the Schelling diagram, L reads as "defective-like" against heuristic cooperators if its
+      return exceeds the cooperators' at the same k (exploits them), and as "cooperative-like" against heuristic
+      defectors if its return is below the defectors' (is exploited). L is conditional by returns if it is
+      defective-like against cooperators AND cooperative-like against defectors (>= 6 of 10 seeds, at the majority of
+      k in 1..9). Agreement of phi with the return reading is reported for every (H, k), whichever way it goes.
+- Scheduling (user, 2026-12-14): Experiment B runs on the GPU (DEVICE=gpu) after the seed-132 training, with all 10 seeds
+  in one go (not on the CPU in parallel with training).
+- 2026-12-14 15:39 (user: laptop free, run the rest): chain logs/remaining_chain_2026-12-14.sh.txt (log
+  logs/remaining_chain_2026-12-14.log): seed-132 ippo/ia/svo training (TAG=obsfix) -> check (244 checkpoints, 10 agent
+  files, 10 networks) and move to wandb/harvest__obsfix/<cond>/ -> curves wandb/harvest__obsfix/curves/seeds_42-132 ->
+  Experiment B on the GPU (run_mixed_learned.sh, DEVICE=gpu; launcher log logs/mixed_learned_launcher_2026-12-14.log).
+
+## 2026-12-15 — Experiment B results under the pre-registered criterion (nothing chosen after results)
+- Script harvest_mixed_criterion.py (TENTATIVE) -> wandb/harvest__mixed_learned/criterion/{per_k,verdict}.csv, summary.txt,
+  mixed_by_method.pdf; log logs/mixed_criterion_2026-12-15.log. 10 seeds (42-132), k = 1..9 compared with k = 0.
+- (a) No phi class switch (C <-> D in >= 6 seeds) for any method or heuristic. Drift into the ambiguous band (>= 6 seeds):
+  only IA with heuristic defectors, k = 5-8 (phi -0.107 at k=1 -> +0.053 at k=9, where 5 seeds D, 5 A).
+  Below the drift threshold: IPPO with cooperators at k = 9 (5 of 10 seeds A; phi 0.340 -> 0.056 from k=1 to k=9);
+  SVO with defectors at k = 8-9 (3-4 seeds A).
+- (b) IPPO: D-like against cooperators (more return, 10/10 seeds at every k) and also out-earns the defectors, so not
+  conditional by returns; phi agrees (84/90 and 89/90 (k, seed); 6 and 0 ambiguous). SVO: earns less than both
+  heuristics at every k, so not conditional by returns; phi agrees (90/90; 82/90 with 8 ambiguous). IA: earns more than
+  the cooperators (7-10 of 10 seeds at every k) and less than the defectors (10/10), so CONDITIONAL BY RETURNS per the
+  criterion; phi stays C against cooperators (disagrees with the return reading in 77/90) and drifts towards A/D
+  against defectors.
+- Heuristic agents stayed in their own band in every population (0 outside) next to learned agents.
+- Open for the user: whether "earns more than the heuristic cooperators" should count as defective-like at all (it can
+  come from harvesting efficiency without exploitation); not changed.
+- 2026-12-15 (user): a higher return does NOT mean defective (Schelling diagrams only support "defective earns more").
+  Exploitation check added to harvest_mixed_criterion.py -> criterion/exploitation.csv + summary.txt section (log
+  logs/mixed_criterion_exploitation_2026-12-15.log): lap cooperators' return with 10 - k learned co-players vs the
+  all-cooperator population (k = 10, 181.2, identical in the three folders), paired by seed.
+  Result: the cooperators lose with EVERY method, in 10/10 seeds at every k: k=1 IPPO -158.1, IA -61.9, SVO -44.0;
+  k=5 -133.9 / -48.1 / -29.3; k=9 -38.0 / -14.3 / -6.7. So a drop against the all-cooperator baseline alone does not
+  separate exploiters (SVO, cooperative by phi and returns, also lowers it). IA costs the cooperators more than SVO
+  and much less than IPPO; phi puts IA slightly MORE cooperative than SVO in these mixes (IA -0.137 .. -0.168, SVO
+  -0.133 .. -0.120): a tension, recorded, not resolved. Source of the loss (frozen by zaps vs fewer apples) not yet split.
+- 2026-12-15 (user): split of the cooperators' loss (harvest_mixed_criterion.py -> criterion/coop_loss_split{,_by_k}.csv,
+  summary.txt; log logs/mixed_criterion_split_2026-12-15.log). return = rate x unfrozen steps; freezing part =
+  rate0 x (active - active0), harvest part = (rate - rate0) x active (exact sum; order convention: baseline rate for
+  the freezing part). All-cooperator: frozen 0.0, rate 0.1812, zap hits 0.
+  - IA and SVO: the whole loss is freezing (k=1: IA -78.6, SVO -73.7); the harvest part is POSITIVE (IA +16.7, SVO +29.7):
+    per unfrozen step the cooperators collect more than in the all-cooperator population. Cooperators frozen 433.7 (IA) /
+    406.7 (SVO) of 1000 steps at k=1. IA's extra cost relative to SVO is mostly the smaller harvest gain (IA harvests more
+    itself), not more freezing.
+  - IPPO: both parts negative (k=1 freezing -100.7, harvest -57.4); cooperators frozen 555.7.
+  - Zap hits given per learned agent and episode are high for all three (k=1: IPPO 18.9, IA 16.1, SVO 14.1; rising with
+    k). phi's Zap term scores UNTARGETED zapping as 0 by design, yet that zapping is what costs the cooperators under
+    IA/SVO. Recorded as a finding for the metric discussion; no change made.
+- 2026-12-15 (user asked to recheck "untargeted zapping"): zapping profile of the learned agents next to the
+  cooperators (harvest_mixed_criterion.py -> criterion/learned_zap_profile.csv, summary.txt; log
+  logs/mixed_criterion_zapprofile_2026-12-15.log). Correction of my wording: Zap ~ 0 does NOT mean "zaps only empty
+  cells"; it means P(zap | idle, agent in beam) ~ P(zap | idle, nobody in beam). IA: 0.737 vs 0.736 (k=1), SVO 0.637 vs
+  0.634: zapping is their default idle action whether or not someone is there. Most of their zaps hit nothing (k=1, per
+  agent and episode: IA 109.7 zaps with nobody vs 15.3 with an agent in the beam; SVO 138.6 vs 13.7), but an agent in
+  the beam during an idle step is hit with p ~ 0.74 (IA) / 0.64 (SVO) -> 16.1 / 14.1 agents hit per episode at k=1.
+  IPPO is targeted (0.713 vs 0.563, Zap +0.268 at k=1) and becomes indiscriminate as k grows (k=9: 0.973 vs 0.941,
+  Zap +0.034). Whether indiscriminate zapping should count in phi is a design question for the user; nothing changed.
+- DECISION (user, 2026-12-15): keep the idle-conditioned Zap term unchanged. Reasons from this log: 2026-11-18 (chosen
+  before the v4 data): a zap with nobody in the beam is functionally a stay, so zapping is compared among idle steps;
+  random, never-zap and always-zap-instead-of-stay all give 0. 2026-11-30: with the raw zap rate (chance-centred
+  phi_zap) 100 % of IA and 98 % of SVO agents were "defective". The zap-by-default habit was already recorded on
+  2026-12-04 (P(zap | idle, nobody) median 0.73 IA, 0.65 SVO). User: the lap cooperators meet zapping co-players for the
+  first time in Experiment B (they never adapt to it), which is part of why they lose so much.
+- CORRECTION (2026-12-15, after rereading the 2026-11-30 log ~/SocialJax_archive_2026-12-04/logs/social_metric_chance_2026-11-30.log):
+  the 100 % / 98 % "defective" IA / SVO agents there were NOT due to zapping: their phi_zap (P(zap | agent in beam) - 0.2)
+  was at chance (IA -0.002, SVO -0.009; IPPO 0.132); it came from phi_end (IA 0.363, SVO 0.115) and the very narrow random
+  band (tau = [-0.019, 0.021]). Where IA/SVO exceed IPPO is the idle zap rate itself: P(zap | idle, nobody) median 0.73 / 0.65
+  vs 0.55 (2026-12-04); Experiment B k=0: P(zap | idle, agent in beam) IA 0.737, IPPO 0.701, SVO 0.639.
+- User hypothesis (2026-12-15, not tested): zapping an empty area acts as a protective shield: beams are visible to the
+  other agents (checked in the env: beam cells are written into the grid as Items.interact, which is a channel of every
+  agent's observation in the next step, and cleared at the next zap phase), so they may keep away. The scripted
+  references never read beam cells (no use of Items.interact in harvest_timeout_reference.py / reference_common.py), so
+  the lap cooperators ignore it. Related evidence: 2026-12-01 no-zap test (IA collapses in 4/5 seeds without zapping);
+  the hypothesis logged then was spatially targeted throttling, a different mechanism.
+- DECISION (user, 2026-12-15): for Experiment B the accepted reading is: IA earns more because it harvests more
+  efficiently, and it zaps while staying put (zap instead of stay), which freezes the lap cooperators that walk into
+  its beam; that is why more IA agents lower the cooperators' return. The shield hypothesis and the empty-beam test are
+  not pursued for now.
+- User's explanation (2026-12-15) of the IA/SVO results: IA/SVO are not restrained on endangered apples (they collect
+  them; consistent with 2026-11-17/30: phi_end above chance). Their gain comes from eating less when apples are plentiful
+  (eating more there would widen the gap to the others and bring more punishment). More heuristic defectors push the
+  field to sparse states, where IA/SVO are greedy too -> their phi rises with k against defectors. Consistent with the
+  2026-11-17 finding (restraint is a learned response to the observation: slow down when many apples are in view, eat
+  whatever is available in sparse areas). Plot touches done: phi label, region colours, legend placement, dashed lines.
+
+## 2026-12-15 — Experiment C: learned vs learned populations (design and criterion, BEFORE results)
+- User request: change the number of IPPO agents against IA or SVO, and IA vs SVO in the same population.
+- Pairs (A = slots 0..k-1, k = number of A agents; B = the rest): ippo_vs_ia, ippo_vs_svo, ia_vs_svo; k = 0..10;
+  A's seed-s run paired with B's seed-s run (seeds 42-132, fixed a priori); both sides rotate (slot_networks pair mode);
+  10 pseudo-checkpoints x 5 episodes; final params of the obsfix runs; env as in Experiment B. Cross-play: no agent was
+  trained with the other method's agents.
+- Code: pair mode (--other-runs/--other-label) in fixed_policy/harvest_mixed_learned.py. Checks (CPU, seed 42, 1 x 2
+  episodes): heuristic mode byte-identical to the earlier smoke output; pair k=0 (all IA) and k=10 (all IPPO) identical
+  to the Experiment B single-method populations. Launcher run_mixed_pairs.sh -> wandb/harvest__mixed_pairs/<A>_vs_<B>/,
+  analysis harvest_mixed_population.py --a A --b B.
+- Criterion (fixed now): for EACH type T of a pair, its own pure population is the reference (B: k = 0, A: k = 10).
+  T switches class if at some k in 1..9 its per-seed phi is in the opposite class (C <-> D) to the same seed's
+  reference class in >= 6 of 10 seeds; moves into the ambiguous band in >= 6 seeds = drift. tau_c = -0.05, tau_d = 0.05.
+  Returns are reported descriptively only (user 2026-12-15: higher return does not mean defective).
+- 2026-12-15: empirical checks of the user's explanation (harvest_explain_ia_svo.py, TENTATIVE; Experiment B data,
+  learned agents only; wandb/harvest__mixed_learned/explanation/{summary.txt,by_k.csv,by_k_seed.csv,agents.csv};
+  log logs/explain_ia_svo_2026-12-15.log). Pure populations (k = 0), 10 seeds:
+  E1 endangered apples collected: P(fwd | endangered ahead) vs safe: IA 0.560 vs 0.632, SVO 0.303 vs 0.357, IPPO 0.760
+     vs 0.840 -> no endangered-specific restraint (supported).
+  E2 abundance: P(fwd | apple ahead) from V 6-10 to V >= 41: SVO 0.694 -> 0.292 (strong), IA 0.684 -> 0.608 (weak),
+     IPPO 0.783 -> 0.853 (opposite) -> supported for SVO, weakly for IA.
+  E3 standing: far ahead (0-25 deg) vs far behind (65-90): IA 0.604 vs 0.699, SVO 0.306 vs 0.500, IPPO 0.805 vs 0.839;
+     the same at V >= 11; most of the change is in the far-behind bin; correlational; "punishment" not measured.
+  E4/E5 with heuristic defectors, k = 0 -> 9: SVO consume 0.348 -> 0.377, predicted from the V mix 0.383 (the shift to
+     sparser states explains it); IA 0.617 -> 0.665, predicted from the V mix 0.620 and from the standing mix 0.616
+     (NOT explained by either: IA eats more within the same V and standing bins). IPPO also rises within bins
+     (0.811 -> 0.879; mixes predict 0.821 / 0.807). Share of apple-ahead states with V < 6 stays small (IA <= 0.013).
+  -> The explanation is supported for SVO; for IA only E1 and (weakly) E2/E3 hold, the rise with defectors needs
+     another cause. Reported as found.
+- 2026-12-15 (user): re-evaluate the final params of the 30 obsfix runs (eval_final_params_harvest_timeout.py,
+  K 10 x 5 episodes -> wandb/harvest__obsfix_final) and RERUN the heuristic references (cooperative,
+  defective_camp_p0.25, random; seeds 42-132, 10 x 5) in the current env -> wandb/harvest__obsfix_final/reference;
+  no values from older env versions are reused, for consistency. Then harvest_social_metric.py with these references
+  (2D behaviour maps). Chain logs/obsfix_final_chain_2026-12-15.sh.txt, starts after Experiment C.
+  harvest_social_metric.py: NICE / REF_STYLE entries for reference/defective_camp_p0.25 (same style as defective).
+- DECISION (user, 2026-12-15): Experiments B and C stay EVALUATION ONLY (no training of mixed populations for now;
+  the limitation is stated in the paper). Scope of the conclusions: whether a FIXED learned policy lies in different
+  phi regions when it faces different co-player policies (as the conditional policy in Escape Room changes position
+  against C vs D). No conclusion about what IA / SVO would learn when trained with those co-players.
+- 2026-12-15 Experiment C results (wandb/harvest__mixed_pairs/criterion/pairs_summary.txt, pairs_by_k.pdf; launcher
+  logs/mixed_pairs_launcher_2026-12-15.log, 3 x 110 populations, no failures; criterion log
+  logs/mixed_pairs_criterion_2026-12-15.log). No class switch and no drift (>= 6 seeds) for any type in any pair.
+  Fixed IA with IPPO co-players: phi -0.126 (1 IPPO) -> -0.050 (9 IPPO), ambiguous in 5/10 seeds at 9 IPPO (below the
+  drift threshold), max +0.045. Fixed IPPO: +0.174 (alone with 9 IA) -> +0.352 (with 1 IA); always D. Fixed SVO with
+  IPPO: -0.139 .. -0.144, always C. IA vs SVO: both C at every k (IA -0.135 .. -0.142, SVO -0.135 .. -0.144).
+- DECISION (user, 2026-12-15): Experiment C (learned vs learned) goes to the APPENDIX, with one sentence in the main
+  text; mixed-population training is left to a later extended study.
+- DECISION (user, 2026-12-15): aggregators section. Compare mean / median / min / max of the per-agent phi over the
+  agents of a population, judged ONLY by agreement with the group outcomes (criterion (a): Spearman with return,
+  sustainability, equality, peace); NO aggregator is chosen, all four are shown. Mixed populations (Experiments A, B,
+  C) are used because pure populations give nearly identical aggregates. Symbols: \bar\phi (mean), \tilde\phi (median),
+  \phi_{\min} (most cooperative agent), \phi_{\max} (most defective agent).
+- 2026-12-15 aggregator results (harvest_aggregators.py, TENTATIVE; wandb/harvest__aggregators/{agreement.csv,
+  summary.txt,aggregators_vs_k.pdf,aggregators_vs_metrics_*.pdf}; log logs/aggregators_2026-12-15.log; 110 populations
+  per experiment, 10 seeds, bootstrap over seeds). Mean has the strongest (or tied) negative rho in every experiment
+  with variation; median is close to the mean but lower (step at k = 5); max ties the mean in A and with heuristic
+  defectors but is weak with heuristic cooperators + SVO (return -0.21); min fails in A and B_ippo_coop (positive rho)
+  because it stays at the cooperators' phi until k = 10. Exceptions reported as found: B_ippo_def sustainability has a
+  POSITIVE rho for every aggregator (162.5 at k = 0 -> 175.2 at k = 9: camping defectors deplete less than IPPO);
+  C_ia_svo has no phi variation (all C), so no agreement is expected. Caveat: Spearman over populations mostly rewards
+  monotonicity in k, so it cannot tell mean from max when both rise with k (A: -0.961 vs -0.957 for return).
+- 2026-12-15 (operational, not result-driven): the obsfix final chain was killed at 12:19 by the OOM killer together
+  with VS Code (it ran inside the VS Code scope). 29/30 re-evals were complete; only ippo_w_svo seed 132 (234vzi1p,
+  killed at ckpt 5/10, no JSON) was redone, followed by the references and the phi analysis, with the same commands.
+  Resume script logs/obsfix_final_resume_2026-12-15.sh.txt, launched with setsid nohup (detached from the editor).
+- 2026-12-15 (housekeeping, user-approved): the 13 loose run dirs at the top of wandb/ were MOVED (nothing deleted) into
+  experiment folders; old paths in logs/run_index.txt and the run logs refer to wandb/<run>, the new locations are:
+    harvest__smoke/: offline-run-20261204_162601-uh9j595y (Harvest env-fix smoke test, old env; logs/smoke_fixes_2026-12-04.log)
+    cleanup__smoke/: offline-run-20261208_171138-2b90ae6i, offline-run-20261208_171524-k9xhc530 (smoke_cleanup_2026-12-08),
+      offline-run-20261209_090213-qou22lzo (smoke_cleanup_beam5), offline-run-20261209_092745-jwjj44lz (smoke_cleanup_actions6)
+    cleanup__pilot/ippo/: gkqiq36v (seed 1), 2954kdae (seed 2), tt5h2w33 (seed 3)
+    cleanup__pilot/ippo_w_ia/: kebe3v00 (a0 b0.05 seed 1), mbzvdls1 (a0 b0.05 seed 2)
+    cleanup__pilot/ippo_w_svo_w0.5/: ixhzu9r6; ippo_w_svo_w2/: drsa7oll; ippo_w_svo_w5/: luasr11m (all seed 1)
+    (full dir names: offline-run-<date>_<time>-<id>; logs/cleanup_pilot_*_seed_*.log name the run of each)
