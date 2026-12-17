@@ -1,0 +1,49 @@
+# IPPO (CNN + LSTM, non-shared parameters) on cleanup_timeout.
+# PPO hyperparameters copied from ippo_cnn_lstm_harvest_timeout.yaml (2026-12-08); TOTAL_TIMESTEPS is a placeholder,
+# to be set after the smoke test (decisions_log.md). Default = plain IPPO (no intrinsic motivation); IA / SVO are
+# added from the command line, e.g.
+#   +ENV_KWARGS.intrinsic_motivation={im_type:svo,im_w:<w>,im_ideal_angle_degrees:45,im_gamma:0.99,im_lambda:0.9}
+"LR": 0.0003
+"NUM_ENVS": 32
+"NUM_STEPS": 256
+"TOTAL_TIMESTEPS": 1e7
+"UPDATE_EPOCHS": 4
+"NUM_MINIBATCHES": 4
+"GAMMA": 0.99
+"GAE_LAMBDA": 0.95
+"CLIP_EPS": 0.2
+"ENT_COEF": 0.03
+"VF_COEF": 0.5
+"MAX_GRAD_NORM": 0.5
+"LSTM_HIDDEN_SIZE": 64
+"ACTIVATION": "relu"
+"ENV_NAME": "cleanup_timeout"
+"ENV_KWARGS":
+  "num_agents" : 10
+  "num_inner_steps" : 1000
+  "shared_rewards" : False  # individual rewards (1 per apple)
+  "cnn" : True
+  "jit" : True
+  "zap_beam_width": 1       # zap AND cleaning beam: 1 / 5 = the Harvest zap beam (rows 1-4 three wide, centre cell row 5)
+  "zap_beam_length": 5
+
+"ANNEAL_LR": TRUE
+"SEED": 42
+"NUM_SEEDS": 1
+"TUNE": False
+
+"REWARD": "individual" # individual; common
+"GIF_NUM_FRAMES": 1000
+"PARAMETER_SHARING": False
+
+# Evaluation settings
+"EVAL_INTERVAL": 5    # Evaluate every N updates
+"EVAL_EPISODES": 5     # Number of episodes per evaluation
+"EVAL_GREEDY": False
+
+# WandB Params
+"ENTITY": ""
+"PROJECT": "socialjax"
+"WANDB_MODE" : "offline"
+"WANDB_TAGS":
+  - INDIVIDUAL_REWARD # COMMON_REWARD
