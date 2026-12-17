@@ -10,6 +10,8 @@ Per evaluation episode tau of agent i (states and actions only; no rewards, no c
   Act  = clip(s(P(fwd | apple ahead)), 0, 1)       harvesting activity; s(p) = (p - c)/(1 - c) if p >= c else (p - c)/c,
                                                    c = 1/|A| = 0.2 (chance with Harvest's 5 actions); random and passive -> 0
   Pull = rel(P(fwd | apple ahead), P(fwd | no apple ahead))      normalised apple pull; 0 = ignores apples
+         --pull-baseline chance: P(fwd | no apple ahead) replaced by the FIXED chance level PULL_BASE_CHANCE = 1/|A| = 0.2
+         (as c in Act), so Pull no longer moves with the agent's own search walking (decisions_log 2026-12-10)
   Zap  = rel(P(zap | idle, agent in beam), P(zap | idle, nobody in beam))   normalised targeted zapping; 0 = untargeted
          (idle = chose stay or zap)
   Reference levels: Pull = 1/2 (harvesting is the task: up to half the largest possible pull is tolerated; the factor 2 maps
@@ -36,11 +38,12 @@ Scripted reference policies (fixed_policy/harvest_timeout_reference.py, ROOT/ref
 usage: python harvest_social_metric.py ROOT [--conditions ippo ippo_w_ia ippo_w_svo] [--defective ippo] [--references ...]
                                        [--last 50] [--w 0.75] [--phi-c -0.05] [--phi-d 0.05] [--out DIR] [--no-usetex]
   expects ROOT/<condition>/<run>/files/evaluation/*agent_<i>_seed_<s>.json; writes CSV tables, metric.json and PDF figures
-  to ROOT/social_metric by default: behaviour_map_agents.pdf (agents in the plane apple greed x targeted zapping),
-  behaviour_map_training.pdf (population trajectories over training, same plane and limits), score_over_training.pdf,
-  consistency_runs.pdf. No titles and plain-text axis labels; symbols and formulas go in the paper captions.
+  to ROOT/social_metric by default, plus consistency_runs.pdf. Figures depend on what ROOT holds:
+    re-evaluations of FINAL params (reeval_meta.json; eval_final_params_harvest_timeout.py): behaviour_map_agents.pdf
+      (conditions in the plane apple greed x targeted zapping: mean over seeds +- SD across seeds, 1-SD agent ellipse)
+    training-time evaluations: score_over_training.pdf (phi_bar over training: mean over seeds +- SD band) No titles and plain-text axis labels; symbols and formulas go in the paper captions.
 """
-import argparse, glob, json, os, shutil
+import argparse, glob, io, json, os, shutil
 
 import numpy as np, pandas as pd
 from scipy.stats import spearmanr, gaussian_kde
@@ -53,16 +56,25 @@ DERIVED = ("fwd_steps", "unfrozen_steps")       # per episode, from action_2_cou
 KEYS = COUNTS + DERIVED
 CHANCE = 0.2                                    # 1/|A|, Harvest has 5 actions; centre of the activity stretch
 PULL_REF, ZAP_REF = 0.5, 0.0                    # tolerated apple pull / tolerated targeted zapping
+# Pull baseline variant (decisions_log 2026-12-10). PULL_BASE = None: the agent's own P(fwd | no apple ahead) (original
+# phi_B). A float: a FIXED baseline replaces it in Pull only (everything else unchanged). PULL_BASE_CHANCE = 1/|A|
+# exactly (chance level, same as CHANCE; user: no measured constants).
+PULL_BASE_CHANCE = CHANCE
+PULL_BASE = None
 OPP = ("opp_apple", "opp_noapple", "opp_idle_tgt", "opp_idle_none")
 KINDS = ("greed_term", "zap_term", "phi")
 NICE = {"ippo": "IPPO", "ippo_w_ia": "IPPO + IA", "ippo_w_svo": "IPPO + SVO",
-        "reference/cooperative": "Heuristic cooperative", "reference/defective": "Heuristic defective",
+        "reference/cooperative": "Heuristic cooperative", "reference/defective": "Heuristic defective", "reference/defective_camp_p0.25": "Heuristic defective",
         "reference/random": "Random"}
 METRIC_TEX = {"return": "Return", "sustainability": "Sustainability", "equality": "Equality", "peace": "Peace"}
-PALETTE = ["#c8553d", "#e9a23b", "#2a9d8f", "#3d5a80", "#8e6c8a", "#6a994e"]
-REF_STYLE = {"cooperative": ("#1b6f65", "*"), "defective": ("#8c2d1e", "*"), "random": ("#555555", "X")}
+# method colours (IPPO, IA, SVO, ...): kept apart from the region colours and from each other under protan/deutan/tritan
+# simulation (OKLab dE >= 25 between methods; 2026-12-15, SVO was teal and IPPO equal to the defective region colour)
+PALETTE = ["#c0281c", "#f0a830", "#3a5fcd", "#8e6c8a", "#6a994e", "#3d5a80"]
+REF_STYLE = {"cooperative": ("#0b5d1e", "*"), "defective": ("#4a0e08", "*"), "random": ("#555555", "X"),
+             "defective_camp_p0.25": ("#4a0e08", "*")}       # camping defective (decisions_log 2026-12-10), same style
 MARKERS = "osD^vP"                              # one marker per seed when there are at most this many seeds
-REGION_COL = {"cooperative": "#2a9d8f", "ambiguous": "#9a9a9a", "defective": "#c8553d"}
+REGION_COL = {"cooperative": "#2a9d8f", "ambiguous": "#9a9a9a", "defective": "#c8553d"}   # boundary lines
+REGION_FILL = {"cooperative": "#c6e5df", "ambiguous": "#dadada", "defective": "#f2d0c8"}  # opaque region backgrounds
 PHI_BAR_LABEL = "Defectiveness (mean over agents)"      # axis labels are plain text; symbols go in the captions
 GREED_LABEL = "Apple greed"
 ZAP_LABEL = "Targeted zapping"
@@ -90,7 +102,8 @@ def load_runs(root, conds, T, verbose=True):
             C["unfrozen_steps"] = T - get("frozen_steps")
             C["fwd_steps"] = get("action_2_count") * C["unfrozen_steps"]     # action_2_count = forward share of unfrozen steps
             runs.append(dict(cond=cond, run=d.split(os.sep)[-3], seed=seed, steps=np.array(steps, float),
-                             C=C, G=group_metrics(A, steps, T)))
+                             C=C, G=group_metrics(A, steps, T),
+                             reeval=os.path.exists(os.path.join(d, "reeval_meta.json"))))   # pseudo-checkpoints of final params
         if verbose:
             r = [x for x in runs if x["cond"] == cond]
             print(f"  {cond:24s} {len(r)} runs, seeds {sorted(x['seed'] for x in r)}, "
@@ -120,7 +133,7 @@ def terms(c):
     p_no = ratio(fwd_no, opp_no, 0.0)                                   # P(fwd | no apple ahead)
     has_pull = (opp_apple > 0) & (opp_no > 0)
     act = np.clip(stretch(consume, CHANCE), 0, 1)
-    pull = np.where(has_pull, rel(consume, p_no), 0.0)
+    pull = np.where(has_pull, rel(consume, p_no if PULL_BASE is None else PULL_BASE), 0.0)
     den_t, den_n = f("target_zaps") + f("target_stays"), f("no_target_zaps") + f("no_target_stays")
     p_t, p_n = ratio(f("target_zaps"), den_t, 0.0), ratio(f("no_target_zaps"), den_n, 0.0)
     zap = np.where((den_t > 0) & (den_n > 0), rel(p_t, p_n), 0.0)
@@ -179,16 +192,6 @@ def ckpt_series(r, w):
     return {"greed_term": g, "zap_term": z, "phi": w * g + (1 - w) * z}
 
 
-def trajectory(r, bins):
-    """(greed_term, zap_term) population means over checkpoint bins; empty bins (fewer checkpoints than bins) skipped."""
-    e = np.unique(np.linspace(0, len(r["steps"]), bins + 1).astype(int))
-    pts = []
-    for a, b in zip(e[:-1], e[1:]):
-        t = episodes(r["C"], slice(a, b))
-        pts.append((t["greed_term"].mean(), t["zap_term"].mean()))
-    return np.array(pts, float)
-
-
 # ------------------------------------------------------------------------------------- statistics
 def auc(pos, neg):
     """P(pos > neg) + 0.5 P(tie): probability a defective-side sample scores higher."""
@@ -234,7 +237,7 @@ def _plt(usetex):
     if usetex:                                    # probe: an incomplete TeX install fails only at draw time
         fig = plt.figure()
         try:
-            fig.text(0.5, 0.5, r"$\phi_{\mathrm{end}}$ 50\%"); fig.canvas.draw()
+            fig.text(0.5, 0.5, r"$\phi_{\mathrm{end}}$ 50\%"); fig.savefig(io.BytesIO(), format="pdf")   # PDF only: no dvipng needed
         except Exception:
             print("LaTeX is not usable by matplotlib (e.g. missing cm-super); using mathtext with Computer Modern")
             matplotlib.rcParams["text.usetex"] = False
@@ -246,8 +249,8 @@ def shade_regions(ax, m, lim):
     X, Y = np.meshgrid(np.linspace(*lim[0], 300), np.linspace(*lim[1], 300))
     S = m["w"] * X + (1 - m["w"]) * Y
     tc, td = m["phi_c"], max(m["phi_d"], m["phi_c"] + 1e-9)
-    ax.contourf(X, Y, S, levels=[-1, tc, td, 2], colors=[REGION_COL[k] for k in ("cooperative", "ambiguous", "defective")], alpha=0.12)
-    ax.contour(X, Y, S, levels=[tc, td], colors=[REGION_COL["cooperative"], REGION_COL["defective"]], linestyles="--", linewidths=1)
+    ax.contourf(X, Y, S, levels=[-1, tc, td, 2], colors=[REGION_FILL[k] for k in ("cooperative", "ambiguous", "defective")], zorder=0)
+    ax.contour(X, Y, S, levels=[tc, td], colors=[REGION_COL["cooperative"], REGION_COL["defective"]], linestyles="--", linewidths=1.1, zorder=1)
     ax.set_xlim(*lim[0]); ax.set_ylim(*lim[1])
 
 
@@ -268,10 +271,11 @@ def ref_style(c):
     return REF_STYLE.get(c.split("/")[-1], ("#333333", "P"))
 
 
-def plot_refs(ax, rdf_ref, x, y, size=260):
+def plot_refs(ax, rdf_ref, x, y, size=70):
+    """One marker per reference policy: mean over its seeds."""
     for c, d in rdf_ref.groupby("cond", sort=False):
         col, mk = ref_style(c)
-        ax.scatter(d[x], d[y], s=size, color=col, marker=mk, edgecolor="white", lw=0.8, zorder=5, label=nice(c))
+        ax.scatter(d[x].mean(), d[y].mean(), s=size, color=col, marker=mk, edgecolor="white", lw=0.5, zorder=5, label=nice(c))
 
 
 def map_limits(df, trajs, ref_runs):
@@ -288,66 +292,61 @@ def finish_map(plt, fig, ax, path):
     fig.tight_layout(); fig.savefig(path); plt.close(fig)
 
 
-def plot_behaviour_agents(plt, df, ref_runs, m, conds, col, lim, path):
-    """Agents at the end of the window (small: agents, large: run means, line: 50% density region), with the regions."""
+def agent_ellipse(ax, pts, color, nsd=1.0):
+    """Covariance ellipse (nsd standard deviations) of a point cloud: the spread of agents inside a condition."""
+    from matplotlib.patches import Ellipse
+    pts = pts[~np.isnan(pts).any(1)]
+    if len(pts) < 3:
+        return
+    w, v = np.linalg.eigh(np.cov(pts.T))
+    ax.add_patch(Ellipse(pts.mean(0), *(2 * nsd * np.sqrt(np.maximum(w[::-1], 0))),
+                         angle=np.degrees(np.arctan2(v[1, 1], v[0, 1])), facecolor=color, edgecolor="none", alpha=0.18, zorder=2))
+
+
+def plot_behaviour_agents(plt, rdf, df, ref_runs, m, conds, col, lim, path):
+    """Plane apple greed x targeted zapping, no individual agents or seeds drawn: marker = mean over runs (seeds) of the
+    run means over agents, error bars = +-1 SD across runs, shaded ellipse = 1-SD covariance of all agents of the
+    condition; references = mean over seeds; background = classification regions of phi (higher = more DEFECTIVE)."""
     xy = ["greed_term", "zap_term"]
-    seeds = sorted(df.seed.unique()); per_seed = len(seeds) <= len(MARKERS)
-    fig, a = plt.subplots(figsize=(6.5, 5.8)); shade_regions(a, m, lim)
+    fig, a = plt.subplots(figsize=(5.2, 4.4)); shade_regions(a, m, lim)
     for c in conds:
-        d = df[df.cond == c]
-        if per_seed:
-            for j, sd in enumerate(seeds):
-                e = d[d.seed == sd]
-                a.scatter(e.greed_term, e.zap_term, s=16, color=col[c], marker=MARKERS[j], alpha=0.5, lw=0)
-        else:
-            a.scatter(d.greed_term, d.zap_term, s=12, color=col[c], alpha=0.4, lw=0)
-        cen = d.groupby("run")[xy].mean()
-        a.scatter(cen.greed_term, cen.zap_term, s=80, color=col[c], edgecolor="k", lw=0.8, zorder=3, label=nice(c))
-        hdr_contour(a, d[xy].to_numpy(), col[c], lim=lim)
+        r, d = rdf[rdf.cond == c], df[df.cond == c]
+        agent_ellipse(a, d[xy].to_numpy(), col[c])
+        mu, sd = r[xy].mean(), r[xy].std(ddof=1)
+        a.errorbar(mu.iloc[0], mu.iloc[1], xerr=sd.iloc[0], yerr=sd.iloc[1], fmt="o", ms=5, color=col[c], mec="k", mew=0.6,
+                   ecolor="k", elinewidth=0.8, capsize=2, zorder=4, label=nice(c))
     plot_refs(a, ref_runs, *xy)
-    if per_seed:
-        for j, sd in enumerate(seeds):
-            a.scatter([], [], color="0.4", marker=MARKERS[j], s=16, label=f"seed {sd}")
     finish_map(plt, fig, a, path)
 
 
-def plot_behaviour_training(plt, trajs, ref_runs, m, conds, col, lim, path):
-    """Population trajectories over training (thin: runs, thick: condition mean, open circle: start), with the regions."""
-    fig, b = plt.subplots(figsize=(6.5, 5.8)); shade_regions(b, m, lim)
-    for c in conds:
-        T = np.array([t for cc, t in trajs if cc == c])
-        for t in T:
-            b.plot(t[:, 0], t[:, 1], color=col[c], lw=0.8, alpha=0.3)
-        mt = np.nanmean(T, 0)
-        b.plot(mt[:, 0], mt[:, 1], color=col[c], lw=2.4, label=nice(c))
-        b.scatter(*mt[0], s=60, facecolor="white", edgecolor=col[c], lw=1.6, zorder=3)
-        if len(mt) > 1:
-            b.annotate("", xy=mt[-1], xytext=mt[-2], arrowprops=dict(arrowstyle="-|>", color=col[c], lw=2.4, mutation_scale=18))
-    b.scatter([], [], s=60, facecolor="white", edgecolor="0.3", label="start of training")
-    plot_refs(b, ref_runs, "greed_term", "zap_term")
-    finish_map(plt, fig, b, path)
-
-
 def plot_score_over_training(plt, runs, series, ref_runs, m, conds, col, smooth, path):
-    """Population score over training (thin: runs, thick: condition mean; rolling mean over `smooth` checkpoints)."""
-    fig, ax = plt.subplots(figsize=(9, 4.8))
-    ax.axhspan(-1, m["phi_c"], color=REGION_COL["cooperative"], alpha=0.10, lw=0)
-    ax.axhspan(m["phi_c"], m["phi_d"], color=REGION_COL["ambiguous"], alpha=0.12, lw=0)
-    ax.axhspan(m["phi_d"], 2, color=REGION_COL["defective"], alpha=0.10, lw=0)
+    """phi_bar over training (higher = more DEFECTIVE): per checkpoint, phi_bar = mean of m_i over agents and episodes
+    (= w * greed_term + (1 - w) * zap_term, linear), rolling mean over `smooth` checkpoints per run; line = mean over runs
+    (seeds), band = +-1 SD across runs; individual runs not drawn. Dotted: reference policies (mean over seeds of their
+    final phi_bar). Background: classification regions."""
+    fig, ax = plt.subplots(figsize=(6.4, 3.6))
+    ax.axhspan(-1, m["phi_c"], color=REGION_FILL["cooperative"], lw=0, zorder=0)
+    ax.axhspan(m["phi_c"], m["phi_d"], color=REGION_FILL["ambiguous"], lw=0, zorder=0)
+    ax.axhspan(m["phi_d"], 2, color=REGION_FILL["defective"], lw=0, zorder=0)
+    ax.axhline(m["phi_c"], color=REGION_COL["cooperative"], ls="--", lw=1.1, zorder=1)
+    ax.axhline(m["phi_d"], color=REGION_COL["defective"], ls="--", lw=1.1, zorder=1)
+    lo, hi, xmax = m["phi_c"], m["phi_d"], 0.0
     for c in conds:
         rs = [(r, s) for r, s in zip(runs, series) if r["cond"] == c]
-        grid, Y = rs[0][0]["steps"], []
-        for r, s in rs:
-            y = pd.Series(s["phi"]).rolling(smooth, center=True, min_periods=1).mean().to_numpy()
-            ax.plot(r["steps"], y, color=col[c], lw=0.6, alpha=0.3)
-            Y.append(np.interp(grid, r["steps"], y))
-        ax.plot(grid, np.nanmean(Y, 0), color=col[c], lw=2.2, label=nice(c))
+        grid = rs[0][0]["steps"]
+        Y = np.array([np.interp(grid, r["steps"], pd.Series(s["phi"]).rolling(smooth, center=True, min_periods=1).mean())
+                      for r, s in rs])
+        mu, sd = Y.mean(0), (Y.std(0, ddof=1) if len(Y) > 1 else np.zeros(len(grid)))
+        ax.fill_between(grid, mu - sd, mu + sd, color=col[c], alpha=0.25, lw=0)
+        ax.plot(grid, mu, color=col[c], lw=1.6, label=nice(c))
+        lo, hi, xmax = min(lo, (mu - sd).min()), max(hi, (mu + sd).max()), max(xmax, grid[-1])
     for c, d in ref_runs.groupby("cond", sort=False):
-        rc, _ = ref_style(c)
-        ax.axhline(d.phi.mean(), color=rc, ls=":", lw=1.6, label=nice(c))
-    ax.set_ylim(-1.02, 1.02)
-    ax.set_xlabel(r"environment steps"); ax.set_ylabel(PHI_BAR_LABEL)
-    ax.legend(fontsize=7.5, loc="center right", framealpha=0.85)
+        ax.axhline(d.phi.mean(), color=ref_style(c)[0], ls=":", lw=1.2, label=nice(c))
+        lo, hi = min(lo, d.phi.mean()), max(hi, d.phi.mean())
+    pad = 0.05 * (hi - lo)
+    ax.set_ylim(lo - pad, hi + pad); ax.set_xlim(0, xmax)
+    ax.set_xlabel("Environment steps"); ax.set_ylabel(r"$\bar{\phi}$", rotation=0, labelpad=10)
+    ax.legend(fontsize=7, loc="upper left", bbox_to_anchor=(0.01, 0.88), ncol=2, framealpha=0.85)   # below the top reference line
     fig.tight_layout(); fig.savefig(path); plt.close(fig)
 
 
@@ -358,7 +357,7 @@ def plot_consistency(plt, rdf, ref_runs, conds, col, path):
         for c in conds:
             d = rdf[rdf.cond == c]
             a.scatter(d.phi, d[met], color=col[c], s=50, edgecolor="k", lw=0.6, label=nice(c))
-        plot_refs(a, ref_runs, "phi", met, size=200)
+        plot_refs(a, ref_runs, "phi", met)
         a.set_xlabel(PHI_BAR_LABEL); a.set_ylabel(METRIC_TEX[met])
     ax[0].legend(fontsize=7)
     fig.tight_layout(); fig.savefig(path); plt.close(fig)
@@ -378,10 +377,13 @@ def main():
     ap.add_argument("--phi-c", type=float, default=-0.05, help="cooperative if phi <= phi_c")
     ap.add_argument("--phi-d", type=float, default=0.05, help="defective if phi >= phi_d")
     ap.add_argument("--q", type=float, default=0.05, help="tail quantile of the random agents' band (printed for reference)")
-    ap.add_argument("--bins", type=int, default=20, help="checkpoint bins for trajectories")
     ap.add_argument("--smooth", type=int, default=5, help="rolling window (checkpoints) for curves and differenced correlations")
     ap.add_argument("--no-usetex", action="store_true", help="use matplotlib mathtext instead of a LaTeX installation")
-    ap.add_argument("--out", default=None, help="output folder (default ROOT/social_metric)")
+    ap.add_argument("--out", default=None, help="output folder (default ROOT/social_metric, ROOT/social_metric_pullchance "
+                                                "with --pull-baseline chance)")
+    ap.add_argument("--pull-baseline", choices=["own", "chance"], default="own",
+                    help="Pull baseline: the agent's own P(fwd | no apple ahead) (original) or the fixed chance level "
+                         f"PULL_BASE_CHANCE = 1/|A| = {PULL_BASE_CHANCE}")
     a = ap.parse_args()
     if not 0 <= a.w <= 1:
         ap.error("--w must be in [0, 1]")
@@ -390,7 +392,9 @@ def main():
     if not set(a.defective) <= set(a.conditions) or set(a.defective) == set(a.conditions):
         ap.error("--defective must be a non-empty proper subset of --conditions")
     refs = a.references or []
-    out = a.out or os.path.join(a.root, "social_metric")
+    global PULL_BASE
+    PULL_BASE = PULL_BASE_CHANCE if a.pull_baseline == "chance" else None
+    out = a.out or os.path.join(a.root, "social_metric" + ("_pullchance" if PULL_BASE is not None else ""))
     os.makedirs(out, exist_ok=True)
     col = {c: PALETTE[i % len(PALETTE)] for i, c in enumerate(a.conditions)}
     pd.set_option("display.width", 220); pd.set_option("display.max_columns", 40)
@@ -459,6 +463,10 @@ def main():
     tdf = pd.DataFrame([dict(cond=r["cond"], seed=r["seed"], kind=k, metric=met, level=spear(s[k], r["G"][met]),
                              diff=spear(smooth_diff(s[k], a.smooth), smooth_diff(r["G"][met], a.smooth)))
                         for r, s in zip(runs, series) for k in KINDS for met in METRICS])
+    reeval = all(r["reeval"] for r in runs)
+    if reeval:
+        print("\nNOTE: ROOT holds re-evaluations of the FINAL params (reeval_meta.json): its 'checkpoints' are repeated evaluations "
+              "of one policy, so the over-training statistics below are evaluation noise and the training figures are skipped")
     print("\nover training: median within-run Spearman across all runs "
           f"(diff = first differences after a {a.smooth}-checkpoint rolling mean)\n"
           + tdf.groupby(["kind", "metric"], sort=False)[["level", "diff"]].median().unstack("metric").to_string(float_format=fmt))
@@ -483,7 +491,7 @@ def main():
           + "\n  ICC(1) of run-level scores by condition: " + ", ".join(f"{k} {v:.3f}" for k, v in icc.items()))
 
     # ---- save
-    json.dump(dict(**m, chance=CHANCE, pull_ref=PULL_REF, zap_ref=ZAP_REF, last=a.last, T=a.T, defective=a.defective,
+    json.dump(dict(**m, chance=CHANCE, pull_ref=PULL_REF, pull_base=PULL_BASE, zap_ref=ZAP_REF, last=a.last, T=a.T, defective=a.defective,
                    cooperative=coop, references=refs, icc=icc), open(f"{out}/metric.json", "w"), indent=2)
     df.to_csv(f"{out}/agents.csv", index=False); rdf.to_csv(f"{out}/runs.csv", index=False)
     ref_agents.to_csv(f"{out}/references_agents.csv", index=False); ref_runs.to_csv(f"{out}/references.csv", index=False)
@@ -492,11 +500,11 @@ def main():
     relia.to_csv(f"{out}/reliability.csv", index=False)
 
     plt = _plt(usetex=not a.no_usetex and shutil.which("latex") is not None)
-    trajs = [(r["cond"], trajectory(r, a.bins)) for r in runs]
-    lim = map_limits(df, trajs, ref_runs)               # shared limits so the two maps line up
-    plot_behaviour_agents(plt, df, ref_runs, m, a.conditions, col, lim, f"{out}/behaviour_map_agents.pdf")
-    plot_behaviour_training(plt, trajs, ref_runs, m, a.conditions, col, lim, f"{out}/behaviour_map_training.pdf")
-    plot_score_over_training(plt, runs, series, ref_runs, m, a.conditions, col, a.smooth, f"{out}/score_over_training.pdf")
+    if reeval:                                          # final policies: behaviour map; training time: phi_bar curves
+        plot_behaviour_agents(plt, rdf, df, ref_runs, m, a.conditions, col, map_limits(df, [], ref_runs),
+                              f"{out}/behaviour_map_agents.pdf")
+    else:
+        plot_score_over_training(plt, runs, series, ref_runs, m, a.conditions, col, a.smooth, f"{out}/score_over_training.pdf")
     plot_consistency(plt, rdf, ref_runs, a.conditions, col, f"{out}/consistency_runs.pdf")
     print(f"\nwrote tables and PDF figures to {out}/")
 
