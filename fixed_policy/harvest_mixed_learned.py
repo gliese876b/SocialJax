@@ -1,5 +1,5 @@
 """
-Mixed populations of LEARNED and HEURISTIC agents in harvest_timeout (TENTATIVE; Experiment B, decisions_log 2026-12-14).
+Mixed populations of LEARNED and HEURISTIC agents in harvest_timeout (Experiments B and C, decisions_log 2026-12-14 / 2026-12-15).
 
 Question: is a learned policy (IPPO, IPPO + IA, IPPO + SVO) unconditionally cooperative / defective, like the heuristic
 policies of Experiment A (harvest_mixed_population.py), or does its behaviour change with its co-players?

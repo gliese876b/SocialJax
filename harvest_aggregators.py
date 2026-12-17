@@ -1,5 +1,5 @@
 """
-Aggregators of the Harvest social behaviour metric over the agents of a population (TENTATIVE; decisions_log 2026-12-15).
+Aggregators of the Harvest social behaviour metric over the agents of a population (decisions_log 2026-12-15).
 
 phi_i: per-agent score of harvest_social_metric.py (higher = more DEFECTIVE), as written per population by
 harvest_mixed_population.py (runs.csv: one row per (k, seed); phi_mean / phi_median / phi_min / phi_max over the N agents).

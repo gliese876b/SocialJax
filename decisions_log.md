@@ -1000,3 +1000,19 @@ set on seeds 42-82 after seeing results -> reported numbers must come from fresh
     cleanup__pilot/ippo_w_ia/: kebe3v00 (a0 b0.05 seed 1), mbzvdls1 (a0 b0.05 seed 2)
     cleanup__pilot/ippo_w_svo_w0.5/: ixhzu9r6; ippo_w_svo_w2/: drsa7oll; ippo_w_svo_w5/: luasr11m (all seed 1)
     (full dir names: offline-run-<date>_<time>-<id>; logs/cleanup_pilot_*_seed_*.log name the run of each)
+
+## 2026-12-17 — Repo tidy-up (user-approved; housekeeping, not result-driven)
+- Uncommitted work split into commits by topic: Harvest on env-harvest-fixes (obs fix + config + launcher; references +
+  phi script + obsfix helper; mixed populations A/B/C + aggregators + IA/SVO checks; this log), Clean-up on
+  env-cleanup-timeout on top. The obsfix runs used the code of commit 1becd01 (obs fix) as recorded in
+  logs/harvest_obsfix_code_snapshot_2026-12-11.diff.
+- Deleted from the working tree (kept in git history): harvest_obsfix_compare.py (old-vs-new comparison; the pre-fix runs
+  are superseded; outputs stay in wandb/harvest__obsfix/compare_vs_harvest__fixes/, last version in commit 5f4f091);
+  run_seeds.sh, run_ippo_beamfix.sh, run_im_beamfix.sh (old launchers that no longer work with the current YAML; the
+  commands they ran are in their logs).
+- Kept as separate scripts, TENTATIVE tags removed: harvest_mixed_population.py, harvest_mixed_criterion.py,
+  harvest_aggregators.py, fixed_policy/harvest_mixed_learned.py (not merged, so the commands in logs and here stay valid).
+- Still undecided (kept, user to decide later): harvest_explain_ia_svo.py (still TENTATIVE), harvest_conditional_rates.py.
+- Not committed: logs/ (incl. logs/run_index.txt), wandb/, checkpoints/. README update postponed (user).
+- Check: harvest_aggregators.py and harvest_mixed_population.py (ia_vs_cooperative) rerun into the scratchpad give
+  identical agreement.csv / runs.csv.

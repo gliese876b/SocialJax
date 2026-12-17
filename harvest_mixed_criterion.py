@@ -1,6 +1,6 @@
 """
 Experiment B criterion (decisions_log 2026-12-14, fixed BEFORE the results): are learned policies (IPPO, IPPO + IA,
-IPPO + SVO) unconditional when mixed with heuristic cooperators / defectors? (TENTATIVE script; merge at the tidy-up.)
+IPPO + SVO) unconditional when mixed with heuristic cooperators / defectors?
 
 Input: ROOT/<L>_vs_<H>/mixed_analysis/runs.csv written by harvest_mixed_population.py (one row per (k, seed); k = number
 of heuristic agents H; columns phi_<L>, return_<L>, phi_<H>, return_<H> = means over the agents of that type).
